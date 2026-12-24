@@ -1,0 +1,84 @@
+1_01_12|Pinocchio Chiostri illustration|Pinocchio Mazzanti 1883
+1_01_13|Alice Tenniel White Rabbit colour|Alice in Wonderland Tenniel rabbit
+1_01_14|Sidney Paget Sherlock Holmes Watson|Sherlock Holmes Watson Paget train
+1_01_15|Steamboat Willie Minnie Mouse|Plane Crazy 1928 Minnie
+1_01_16|Charlie Chaplin tramp 1915|Charlie Chaplin The Tramp portrait
+1_01_17|chess pieces board close|chess set wooden pieces
+1_02_14|zimnica pickled vegetables jars|pickled vegetables jars turšija
+1_02_15|ajvar jar|ajvar homemade
+1_02_16|umbrella rain street|person umbrella rain
+1_02_17|knitting needles wool|knitting hands
+1_02_18|popcorn bowl|popcorn close up
+1_02_19|playing cards deck spread|playing cards fan
+1_05_19|kingfisher bird Alcedo atthis|European robin bird
+1_05_20|male lion portrait|Panthera leo male head
+1_05_21|sumo wrestlers bout|sumo match
+1_05_22|cicada close up|cricket insect Gryllus
+1_05_23|giraffe Masai Mara|Giraffa camelopardalis
+1_05_24|honeycomb bees|bees honeycomb close
+1_06_18|Oslo opera house|Oslo harbour view
+1_06_19|Volga river|Volga Volgograd aerial
+1_06_20|Alexander Graham Bell portrait|Alexander Graham Bell telephone 1892
+1_06_21|Mount Everest from Kala Patthar|Everest north face
+1_06_22|botanical illustration Köhler plants|herbarium microscope botany
+1_06_23|Petar II Petrović Njegoš portrait|Njegoš
+1_07_15|salt crystals|table salt shaker
+1_07_16|Mars planet Hubble|Mars Valles Marineris
+1_07_17|Leaning Tower of Pisa|Torre di Pisa
+1_07_18|Great Wall of China Jinshanling|Great Wall Mutianyu
+1_07_19|RMS Titanic sinking Stöwer|RMS Titanic Southampton
+1_07_20|Marie Curie portrait 1920|Marie Curie laboratory
+1_08_16|ventriloquist dummy|ventriloquist
+1_08_17|elevator interior|narrow cave passage
+1_08_18|postage stamps collection album|stamp collection
+1_08_19|Roman mosaic|mosaic Ravenna
+1_08_21|bonsai tree|bonsai juniper
+1_09_15|Poseidon statue|Neptune fountain statue trident
+1_09_16|Caravaggio Medusa|Medusa Rubens
+1_09_17|Trojan Horse Tiepolo|Trojan horse painting
+1_09_18|Achilles wounded Achilleion|Achilles dying statue heel
+1_09_19|Farnese Atlas|Atlas statue globe
+1_09_20|Capitoline Wolf|Lupa capitolina Romulus Remus
+4_01_10|Peter Pan Bedford illustration|Peter Pan Rackham
+4_01_11|Three Musketeers Leloir|Trois Mousquetaires illustration
+4_01_12|Frankenstein Boris Karloff 1931|Frankenstein's monster Karloff
+4_01_13|Around the World in Eighty Days Neuville|Tour du monde en quatre-vingts jours illustration
+4_01_14|Robinson Crusoe Friday illustration|Robinson Crusoe Wyeth
+4_03_14|violin viola cello|string quartet
+4_03_15|volleyball match|volleyball game block
+4_03_16|piccolo flute instrument|piccolo
+4_03_17|pipe organ cathedral|church organ
+4_03_18|marathon runners|Belgrade marathon
+4_05_13|Braille reading|braille page finger
+4_05_14|flight recorder black box|flight data recorder
+4_05_15|telegraph key|morse key
+4_05_16|camel desert Sahara|dromedary caravan
+4_05_17|seismograph|seismogram drum
+4_06_14|Canberra Parliament House|Canberra aerial
+4_06_15|Mona Lisa|Leonardo Mona Lisa Louvre
+4_06_16|Lake Baikal|Baikal ice Olkhon
+4_06_17|Alfred Nobel portrait|Alfred Nobel
+4_06_18|Valentina Tereshkova 1963|Tereshkova cosmonaut
+4_07_12|Sigiriya|Sri Lanka tea plantation
+4_07_13|Hagia Sophia Istanbul|Istanbul Blue Mosque
+4_07_14|Rosetta Stone|Rosetta Stone British Museum
+4_07_15|Vuk Karadžić portrait|Vuk Stefanović Karadžić Kriehuber
+4_07_16|Sirmium palace|Sirmium Sremska Mitrovica
+4_08_10|Laika dog stamp|Laika space
+4_08_11|cup anemometer|anemometer
+4_08_12|periscope submarine|periscope view submarine officer
+4_08_13|lighthouse waves|lighthouse night
+4_08_14|hot air balloon|hot air balloons Cappadocia
+4_09_12|Ra Egyptian god tomb Nefertari|Ra Horakhty stele
+4_09_13|Ariadne Theseus labyrinth|Theseus Ariadne painting thread
+4_09_14|Prometheus Heinrich Füger|Prometheus fire painting
+4_09_15|Hanging Gardens of Babylon|Hanging Gardens Babylon engraving
+4_09_16|Pollice Verso Gérôme|gladiators mosaic
+5_10|Helix pomatia snail|garden snail
+5_11|sheep meadow|hen chicken
+5_12|brick isolated|single red brick
+2_06|cat face portrait|tabby cat head
+2_07|Nikola Tesla portrait Sarony|Nikola Tesla 1890
+2_08|owl face portrait Bubo bubo|eagle owl head
+2_09|horse head portrait|horse head
+2_10|macaw head portrait|scarlet macaw head

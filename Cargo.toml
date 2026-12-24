@@ -1,0 +1,17 @@
+[package]
+name = "klikeri"
+version = "1.1.0"
+edition = "2021"
+description = "Upotrebi klikere - nativna Linux verzija"
+
+# Namerno prazno: igra ne koristi nijedan spoljni crate.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2

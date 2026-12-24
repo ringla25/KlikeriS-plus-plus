@@ -1,0 +1,45 @@
+UPOTREBI KLIKERE - nova nativna verzija
+=======================================
+
+Pokretanje: iz menija (Igre), sa desktopa, ili programom klikeri iz ovog foldera
+
+  klikeri --prozor            u prozoru
+  klikeri --velicina 1280x720
+  klikeri --prikaz original   slika 4:3 kao u staroj igri
+  klikeri --prikaz razvuceno  ista slika razvucena preko celog sirokog ekrana
+  klikeri --prikaz siroko     novi raspored, crtan za siroke ekrane 16:9
+  klikeri --bez-uvoda         bez uvodnih spica
+  klikeri --pomoc
+
+U igri
+  mis              izbor pitanja, klikera, plocica i dugmadi
+  strelice         pomeranje klikera; u slagalici guraju plocicu u prazno polje
+  Enter / razmak   postavljanje klikera, potvrda odgovora
+  D / N            da / ne u BumBamu (moze i klik na krug)
+  Esc              preskace uvod, zatvara prozore, izlazi iz igre
+  F9               mini igre (glavna igra za to vreme stoji)
+  F10              sledeci prikaz: original, razvuceno, siroko
+  F11, Alt+Enter   ceo ekran / prozor
+  F12              slika ekrana u folderu Pictures
+
+Odgovori se mogu kucati i bez kvacica (c umesto č, dj umesto đ).
+Rezultati i podesavanja: ~/.local/share/klikeri/ (Windows: %APPDATA%\klikeri\)
+
+Novo u odnosu na igru iz 2002.
+  - 99 novih pitanja, 50 novih tvrdnji za BumBam, 37 novih zadataka i 5 slagalica
+  - 12 mini igara iz igre "Imas li kefalo" istog izdavaca
+  - siroki prikaz, ociscene slike i zvuk
+
+O glasu
+  Nova pitanja i uputstva cita glas NAPRAVLJEN NA RACUNARU po uzoru na citaca iz
+  originalne igre (model OmniVoice, https://huggingface.co/k2-fsa/OmniVoice).
+  To nisu snimci tog coveka i on za njih nije dao saglasnost. Model je dozvoljen
+  samo za nekomercijalnu upotrebu.
+
+Prava
+  Original: Kvark Media i Decja televizija, 2002. Slike, glasovi, animacije i pitanja iz
+  originala su njihovi. Ova verzija je ljubiteljska i nekomercijalna; ne prodaje se i
+  ne postavlja javno bez njihove dozvole.
+  Fotografije uz nova pitanja su sa Wikimedia Commons; autori i licence su u
+  data/izvori-slika.txt.
+  Biblioteka SDL3 (zlib licenca): https://www.libsdl.org

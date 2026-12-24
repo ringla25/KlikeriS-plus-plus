@@ -1,0 +1,84 @@
+1_01_12|The Adventures of Pinocchio
+1_01_13|White Rabbit
+1_01_14|Dr. Watson
+1_01_15|Minnie Mouse
+1_01_16|Charlie Chaplin
+1_01_17|Chess
+1_02_14|Turshi
+1_02_15|Ajvar
+1_02_16|Umbrella
+1_02_17|Knitting
+1_02_18|Popcorn
+1_02_19|Playing card
+1_05_19|Common kingfisher
+1_05_20|Lion
+1_05_21|Sumo
+1_05_22|Cicada
+1_05_23|Giraffe
+1_05_24|Honeycomb
+1_06_18|Oslo Opera House
+1_06_19|Volga
+1_06_20|Alexander Graham Bell
+1_06_21|Mount Everest
+1_06_22|Botany
+1_06_23|Petar II Petrović-Njegoš
+1_07_15|Salt
+1_07_16|Mars
+1_07_17|Leaning Tower of Pisa
+1_07_18|Great Wall of China
+1_07_19|Titanic
+1_07_20|Marie Curie
+1_08_16|Ventriloquism
+1_08_17|Claustrophobia
+1_08_18|Stamp collecting
+1_08_19|Mosaic
+1_08_21|Bonsai
+1_09_15|Poseidon
+1_09_16|Medusa (Caravaggio)
+1_09_17|Trojan Horse
+1_09_18|Achilles' heel
+1_09_19|Farnese Atlas
+1_09_20|Capitoline Wolf
+4_01_10|Peter Pan
+4_01_11|The Three Musketeers
+4_01_12|Frankenstein's monster
+4_01_13|Around the World in Eighty Days
+4_01_14|Friday (Robinson Crusoe)
+4_03_14|String quartet
+4_03_15|Volleyball
+4_03_16|Piccolo
+4_03_17|Pipe organ
+4_03_18|Marathon
+4_05_13|Braille
+4_05_14|Flight recorder
+4_05_15|Telegraph key
+4_05_16|Dromedary
+4_05_17|Seismometer
+4_06_14|Parliament House, Canberra
+4_06_15|Mona Lisa
+4_06_16|Lake Baikal
+4_06_17|Alfred Nobel
+4_06_18|Valentina Tereshkova
+4_07_12|Sigiriya
+4_07_13|Hagia Sophia
+4_07_14|Rosetta Stone
+4_07_15|Vuk Karadžić
+4_07_16|Sirmium
+4_08_10|Laika
+4_08_11|Anemometer
+4_08_12|Periscope
+4_08_13|Lighthouse
+4_08_14|Hot air balloon
+4_09_12|Ra
+4_09_13|Ariadne
+4_09_14|Prometheus
+4_09_15|Hanging Gardens of Babylon
+4_09_16|Pollice Verso (Gérôme)
+5_10|Helix pomatia
+5_11|Sheep
+5_12|Brick
+2_06|Cat
+2_07|Nikola Tesla
+2_08|Eurasian eagle-owl
+2_09|Horse
+2_10|Scarlet macaw
