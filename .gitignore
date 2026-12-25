@@ -1,0 +1,8 @@
+target/
+# originalna igra i sve napravljeno iz nje ostaje na tvom racunaru
+data/*
+!data/nova/
+*.iso
+*.apk
+__pycache__/
+tests/kefalo.txt

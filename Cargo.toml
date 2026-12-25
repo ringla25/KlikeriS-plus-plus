@@ -1,0 +1,17 @@
+[package]
+name = "klikeri"
+version = "2.0.0"
+edition = "2021"
+description = "KlikeriS++ - nova verzija kviza Upotrebi klikere za Linux i Windows; trazi originalni disk"
+
+# Namerno prazno: igra ne koristi nijedan spoljni crate.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 2

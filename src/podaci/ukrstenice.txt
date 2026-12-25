@@ -1,0 +1,317 @@
+11 9
+3 0 U KRF Ostrvo srpske vojske u Prvom ratu
+8 0 U NULA Broj bez vrednosti
+0 1 V ZEBRA Prugasta životinja
+0 1 U ZLATO Plemeniti metal
+7 1 V VUK Divlji rođak psa
+4 3 U RIM Glavni grad Italije
+7 3 V DAMA Najjača šahovska figura
+7 3 U DRINA Reka sa Andrićevom ćuprijom
+9 3 U MOST Spaja obale
+2 4 V KLIKER Glavna stvar u ovoj igri
+2 4 U KOST Deo skeleta
+0 5 V OKO Čulo vida
+5 6 V MINUT Šezdeset sekundi
+5 6 U MAT Kraj šahovske partije
+
+11 8
+5 0 U PARIZ Grad Ajfelove kule
+9 0 U LETO Najtoplije godišnje doba
+4 1 V PAS Najbolji čovekov prijatelj
+8 1 V LED Zaleđena voda
+0 2 V LUK Tera suze u kuhinji
+2 2 U KUPUS Od njega je sarma
+7 2 U TARA Planina i reka
+7 3 V ATOM Najmanji deo elementa
+10 3 U MAČKA Lovi miševe
+0 4 U TOP Šahovska figura ili oruđe
+2 4 V PROZOR Gleda se kroz njega
+4 4 U ORAH Plod u tvrdoj ljusci
+0 6 V PESMA Peva se
+6 7 V TRAVA Zelena je na livadi
+
+11 9
+2 0 V TESLA Naučnik na novčanici od 100 dinara
+2 0 U TENIS Sport sa reketom
+4 0 U STO Nameštaj ili broj
+0 2 V SAN Vidiš ga dok spavaš
+0 2 U SUNCE Najbliža zvezda
+4 2 V OSMEH Znak radosti
+5 2 U SOBA Deo stana
+10 2 U MAGLA Smanjuje vidljivost
+2 4 V SREBRO Metal za drugo mesto
+7 4 U OBLAK Iz njega pada kiša
+4 6 U BEČ Glavni grad Austrije
+7 6 V LIPA Drvo mirisnog čaja
+3 7 V ZEBRA Prugasta životinja
+7 8 V KRF Ostrvo srpske vojske u Prvom ratu
+
+10 9
+2 0 V MESEC Zemljin satelit
+2 0 U MOZAK Organ mišljenja
+4 0 U SAN Vidiš ga dok spavaš
+7 1 U LOPTA Okrugla sportska sprava
+0 2 V VOZ Ide po šinama
+0 2 U VRATA Ulaz u sobu
+6 2 V GOL Pogodak u fudbalu
+5 3 U AVION Leti nebom
+2 4 V KREVET U njemu se spava
+9 5 U NOĆ Suprotno od dana
+2 6 V AUTO Ima četiri točka i volan
+3 6 U UVO Čulo sluha
+5 7 V NUŠIĆ Pisac „Gospođe ministarke“
+1 8 V BROJ Dva je paran
+
+11 8
+2 0 U PAUK Plete mrežu
+2 1 V AVALA Planina kraj Beograda
+5 1 U LAV Kralj životinja
+9 1 U LETO Najtoplije godišnje doba
+0 2 U LIMUN Kiselo žuto voće
+8 2 V MED Pravi ga pčela
+2 3 V KREVET U njemu se spava
+3 3 U REKA Uliva se u more
+8 4 V HOR Grupa pevača
+10 4 U RUŽA Cvet sa trnjem
+3 5 V KROV Pokriva kuću
+6 5 U VOZ Ide po šinama
+0 6 V NOTA Znak u muzici
+6 7 V ZMIJA Gmizavac bez nogu
+
+11 9
+5 0 V SREDA Dan u sredini nedelje
+8 0 U DUGA Pojavi se posle kiše
+10 1 U ŠARAC Konj Kraljevića Marka
+0 2 U OPERA Pevana predstava
+4 2 U VEK Sto godina
+6 2 V MAGLA Smanjuje vidljivost
+6 2 U MOTOR Pokreće automobil
+0 3 V PUT Vodi od mesta do mesta
+2 3 U TRAVA Zelena je na livadi
+2 4 V RAKETA Leti u svemir
+5 6 V BROD Plovi morem
+1 7 V GAS Nije ni čvrst ni tečan
+3 7 U SO Začin iz mora
+3 8 V ORAH Plod u tvrdoj ljusci
+
+11 9
+4 0 V SUNCE Najbliža zvezda
+4 0 U SIDRO Drži brod na mestu
+6 0 U NOĆ Suprotno od dana
+2 2 V LED Zaleđena voda
+10 2 U MAČKA Lovi miševe
+7 3 V KUĆA Zgrada za stanovanje
+7 3 U KREDA Ostavlja trag na tabli
+2 4 V PROZOR Gleda se kroz njega
+2 4 U PAS Najbolji čovekov prijatelj
+5 4 U ZBIR Rezultat sabiranja
+0 6 V BAS Najdublji muški glas
+7 6 V DAMA Najjača šahovska figura
+9 6 U MED Pravi ga pčela
+3 7 V TORTA Slatkiš za rođendan
+
+10 8
+0 0 V KIŠA Padavina
+2 0 U ŠKOLA U njoj se uči
+5 0 V ŽABA Krekeće u bari
+7 0 U BAS Najdublji muški glas
+9 1 U SO Začin iz mora
+1 2 V NOS Čulo mirisa
+7 2 V STO Nameštaj ili broj
+8 2 U TABLA Po njoj piše kreda
+4 3 U TENIS Sport sa reketom
+6 3 U ČAJ Topli napitak od bilja
+1 4 V RAKETA Leti u svemir
+1 4 U RIM Glavni grad Italije
+6 5 V JUL Sedmi mesec
+2 7 V GUSLE Narodni instrument sa jednom žicom
+
+11 8
+3 0 U RODA Ptica koja „donosi“ bebe
+6 0 V PUPIN Naučnik iz Idvora
+6 0 U PAUK Plete mrežu
+2 1 V KOCKA Ima šest strana
+8 2 V OKO Čulo vida
+9 2 U KARTE Špil za igru
+2 3 V JABUKA Voće koje je palo na Njutna
+2 3 U JESEN Doba žutog lišća
+7 3 U AVALA Planina kraj Beograda
+0 5 U NOS Čulo mirisa
+2 5 V SNEG Beo zimski pokrivač
+5 5 U GOL Pogodak u fudbalu
+7 5 V AUTO Ima četiri točka i volan
+0 7 V SAN Vidiš ga dok spavaš
+
+11 9
+1 0 V DRINA Reka sa Andrićevom ćuprijom
+1 0 U DUGA Pojavi se posle kiše
+8 0 U ŽABA Krekeće u bari
+10 0 U LIPA Drvo mirisnog čaja
+1 2 V GAS Nije ni čvrst ni tečan
+3 2 U SIR Mlečni proizvod
+5 2 U ZEBRA Prugasta životinja
+7 3 V KAFA Crni jutarnji napitak
+7 3 U KOCKA Ima šest strana
+2 4 V SREBRO Metal za drugo mesto
+2 4 U STRAH Osećaj u mraku
+1 6 V SREĆA Želi se uz „mnogo zdravlja“
+6 7 V ČAJ Topli napitak od bilja
+0 8 V ŠAH Igra na 64 polja
+
+11 9
+8 0 U NIŠ Rodni grad cara Konstantina
+6 1 U SRCE Pumpa krv
+10 1 U MAT Kraj šahovske partije
+5 2 V KRUŠKA Voće u obliku sijalice
+0 3 U PAUK Plete mrežu
+3 3 U MRAV Sitan i vredan insekt
+2 4 V KREVET U njemu se spava
+5 4 U VUK Divlji rođak psa
+7 4 U TORTA Slatkiš za rođendan
+9 4 U KREDA Ostavlja trag na tabli
+0 6 V KROV Pokriva kuću
+1 6 U RIM Glavni grad Italije
+5 6 V KARTE Špil za igru
+6 8 V KAFA Crni jutarnji napitak
+
+11 9
+3 0 V SNEG Beo zimski pokrivač
+6 0 U GUSLE Narodni instrument sa jednom žicom
+8 1 U SAT Pokazuje vreme
+0 2 U OSLO Glavni grad Norveške
+4 2 V PESMA Peva se
+2 4 V MEDVED Zimi spava u pećini
+2 4 U MOZAK Organ mišljenja
+5 4 U VRATA Ulaz u sobu
+0 5 V OKO Čulo vida
+8 5 V SIR Mlečni proizvod
+8 5 U SOVA Noćna ptica
+4 6 V MARKO Kraljević sa Šarcem
+1 7 V ČAJ Topli napitak od bilja
+4 8 V HARFA Veliki žičani instrument
+
+10 9
+9 0 U LED Zaleđena voda
+0 2 V JUL Sedmi mesec
+2 2 U LUK Tera suze u kuhinji
+5 2 U REKA Uliva se u more
+7 2 V MED Pravi ga pčela
+7 2 U MARS Crvena planeta
+2 4 V KLIKER Glavna stvar u ovoj igri
+3 4 U LOPTA Okrugla sportska sprava
+1 5 U TOP Šahovska figura ili oruđe
+7 5 V SIR Mlečni proizvod
+9 5 U RIBA Živi u vodi i diše na škrge
+6 6 U NOS Čulo mirisa
+1 7 V PUT Vodi od mesta do mesta
+6 8 V SAVA Reka koja se kod Beograda uliva u Dunav
+
+10 8
+1 0 V NIŠ Rodni grad cara Konstantina
+1 0 U NOTA Znak u muzici
+7 0 U JUTRO Početak dana
+9 0 U KARTE Špil za igru
+5 1 V FRULA Pastirski instrument
+0 2 V STRAH Osećaj u mraku
+4 2 U HLEB Peče ga pekar
+2 4 V SREBRO Metal za drugo mesto
+2 4 U SAVA Reka koja se kod Beograda uliva u Dunav
+6 4 U REKA Uliva se u more
+8 6 U SO Začin iz mora
+1 7 V LAV Kralj životinja
+6 7 V ATOM Najmanji deo elementa
+
+10 9
+4 0 U STO Nameštaj ili broj
+7 0 V NOĆ Suprotno od dana
+7 0 U NUŠIĆ Pisac „Gospođe ministarke“
+1 1 V VRATA Ulaz u sobu
+2 1 U REKA Uliva se u more
+0 2 U AVALA Planina kraj Beograda
+7 2 V ŠAH Igra na 64 polja
+9 2 U HOR Grupa pevača
+0 3 V VEK Sto godina
+5 3 U DRINA Reka sa Andrićevom ćuprijom
+2 4 V ANDRIĆ Srpski nobelovac
+3 6 U ZUB Popravlja ga stomatolog
+3 7 V UGAO Prav ima 90 stepeni
+0 8 V HLEB Peče ga pekar
+
+10 9
+8 0 U KROV Pokriva kuću
+5 1 V SIDRO Drži brod na mestu
+5 1 U SRCE Pumpa krv
+3 2 V HOR Grupa pevača
+3 2 U HLEB Peče ga pekar
+1 4 V KREVET U njemu se spava
+1 4 U KIŠA Padavina
+6 4 U TABLA Po njoj piše kreda
+9 4 U AVION Leti nebom
+4 6 V ZUB Popravlja ga stomatolog
+0 7 V MART Treći mesec
+5 8 V SAPUN Pere ruke
+
+11 9
+4 0 V AVION Leti nebom
+5 0 U VETAR Pokreće jedra
+8 0 U NULA Broj bez vrednosti
+1 1 V KRF Ostrvo srpske vojske u Prvom ratu
+2 1 U REKA Uliva se u more
+5 2 V TESLA Naučnik na novčanici od 100 dinara
+0 3 V LUK Tera suze u kuhinji
+0 3 U LAMPA Svetli na stolu
+2 4 V ANDRIĆ Srpski nobelovac
+4 4 U DAMA Najjača šahovska figura
+2 6 V LIMUN Kiselo žuto voće
+2 6 U LED Zaleđena voda
+6 6 U NIŠ Rodni grad cara Konstantina
+6 8 V ŠARAC Konj Kraljevića Marka
+
+10 9
+0 0 U VOZ Ide po šinama
+8 0 U MARS Crvena planeta
+7 1 V PAS Najbolji čovekov prijatelj
+0 2 V ZIMA Najhladnije godišnje doba
+2 2 U MRAV Sitan i vredan insekt
+4 3 U KUĆA Zgrada za stanovanje
+6 3 V MOST Spaja obale
+6 3 U MARKO Kraljević sa Šarcem
+9 3 U TABLA Po njoj piše kreda
+1 4 V JABUKA Voće koje je palo na Njutna
+1 6 U RIM Glavni grad Italije
+3 6 V MAČKA Lovi miševe
+3 6 U MAT Kraj šahovske partije
+1 8 V MOTOR Pokreće automobil
+
+11 9
+1 0 V DAMA Najjača šahovska figura
+3 0 U MOTOR Pokreće automobil
+7 1 U NULA Broj bez vrednosti
+0 2 V ZLATO Plemeniti metal
+0 2 U ZUB Popravlja ga stomatolog
+6 2 V KUPUS Od njega je sarma
+10 2 U SOVA Noćna ptica
+2 4 V KRUŠKA Voće u obliku sijalice
+5 4 U ŠKOLA U njoj se uči
+8 5 U BROD Plovi morem
+1 6 V VUK Divlji rođak psa
+1 6 U VEK Sto godina
+5 6 V OPERA Pevana predstava
+1 8 V KOCKA Ima šest strana
+
+11 8
+2 0 U MAČKA Lovi miševe
+4 0 V SRCE Pumpa krv
+4 0 U SAPUN Pere ruke
+9 0 U BAS Najdublji muški glas
+0 1 V TRAVA Zelena je na livadi
+0 1 U TORTA Slatkiš za rođendan
+7 2 V MOST Spaja obale
+7 2 U MAGLA Smanjuje vidljivost
+2 3 V KRUŠKA Voće u obliku sijalice
+7 4 V GAS Nije ni čvrst ni tečan
+9 4 U SOBA Deo stana
+5 5 U BEČ Glavni grad Austrije
+3 6 V SREĆA Želi se uz „mnogo zdravlja“
+8 7 V SAN Vidiš ga dok spavaš
+

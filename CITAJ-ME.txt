@@ -1,0 +1,77 @@
+KlikeriS++ 2.0.0
+================
+Nova verzija kviza "Upotrebi klikere" (KlikeriS, Kvark Media i Decja televizija, 2002)
+za danasnje racunare i telefone. Trazi originalni disk ili njegovu .iso sliku.
+
+Pokretanje: iz menija (Igre), sa desktopa, ili programom klikeri iz ovog foldera
+
+  klikeri --prozor            u prozoru
+  klikeri --velicina 1280x720
+  klikeri --prikaz original   slika 4:3 kao u staroj igri
+  klikeri --prikaz razvuceno  ista slika razvucena preko celog sirokog ekrana
+  klikeri --prikaz siroko     novi raspored, crtan za siroke ekrane 16:9
+  klikeri --dodir             tastatura na ekranu, za racunare sa ekranom na dodir
+  klikeri --bez-uvoda         bez uvodnih spica
+  klikeri --apk               pravi igru za Android telefon (vidi dole)
+  klikeri --pomoc
+
+U igri
+  mis              izbor pitanja, klikera, plocica i dugmadi
+  strelice         pomeranje klikera; u slagalici guraju plocicu u prazno polje;
+                   biraju ponudjeni odgovor
+  W A S D          isto sto i strelice u slagalici
+  Enter / razmak   postavljanje klikera, potvrda odgovora
+  D / N            da / ne u BumBamu (moze i Y / X, strelice ili klik na krug)
+  klik na sat      pauza (i taster Pause); igra sama staje kad predjes u drugi prozor
+  klik na pitanje  voditelj ponavlja pitanje (klik na sliku pitanja)
+  Tab              preskace pricu, ako je dugme Preskoci ukljuceno u podesavanjima
+  Esc              preskace uvod, zatvara prozore, izlazi iz igre
+  F1               podesavanja (isto sto i zupcanik)
+  F8               igra u drustvu, od jednog do pet igraca
+  F9               mini igre (glavna igra za to vreme stoji)
+  F10              sledeci prikaz: original, razvuceno, siroko
+  F11, Alt+Enter   ceo ekran / prozor
+  F12              slika ekrana u folderu Pictures
+
+Odgovori se mogu kucati i bez kvacica (c umesto č, dj umesto đ).
+
+Dve verzije, bira se u instaleru
+  Puna verzija        sve iz originala i sve novo
+  Originalni remake   samo pitanja i igre iz 2002, uz siroki prikaz, ostriju sliku,
+                      podesavanja i sitnice koje olaksavaju igru
+
+Igra za Android telefon
+  Na kraju instalacije klikni TELEFON, ili kasnije pokreni: klikeri --apk
+  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.0.0.apk (oko 370 MB).
+  Prebaci ga na telefon (kablom, preko oblaka...), otvori ga tamo i dozvoli
+  instaliranje iz tog izvora. Treba Android 7 ili noviji, 64-bitni ARM.
+  Taj paket sadrzi originalnu igru sa tvog diska: samo je za tebe, nemoj ga deliti.
+  Potpisan je kljucem koji postoji samo na tvom racunaru, pa nova verzija sa istog
+  racunara zamenjuje staru, a rezultati ostaju.
+
+Rezultati i podesavanja: ~/.local/share/klikeri/ (Windows: %APPDATA%\klikeri\)
+Ostaju i kad se igra ukloni.
+
+Sta je novo u odnosu na igru iz 2002.
+  - 131 novo pitanje u kvizu, nove tvrdnje za BumBam
+  - 25 mini igara za jednog, i igra u drustvu za jednog do pet igraca
+  - lista deset najboljih
+  - siroki raspored za monitor i poseban za telefon
+  - filteri slike starog televizora
+  - pozadinska muzika, komponovana za ovu verziju
+  - ista pitanja se ne ponavljaju dok se ne potrose ostala
+Nova pitanja nemaju glas: glas u igri je samo originalni.
+
+Prava
+  Original: Kvark Media i Decja televizija, 2002. Slike, glasovi, snimci i pitanja iz
+  originala su njihovi i ne nalaze se u ovom instaleru; on ih prepisuje sa tvog
+  diska. Ova verzija je ljubiteljska, besplatna i nije povezana sa njima.
+  Fotografije uz nova pitanja su sa Wikimedia Commons; autori i licence su u
+  data/nova/izvori-slika.txt.
+  Muziku je izveo model ACE-Step 1.5 (MIT), https://github.com/ace-step/ACE-Step-1.5
+  Slova: Boogaloo, Comic Relief, Belleza, Antonio, Sorts Mill Goudy, Bevan i Krona One
+  (SIL OFL), Permanent Marker (Apache 2.0), https://github.com/google/fonts ; DejaVu Sans.
+  Sahovski problemi: Lichess (CC0), https://database.lichess.org
+  Tonovi u mini igrama: zvucna banka FluidR3 (MIT)
+  Biblioteka SDL3 (zlib): https://www.libsdl.org
+  Tabele kodova za stari Microsoft video: FFmpeg (LGPL 2.1+), https://github.com/FFmpeg/FFmpeg

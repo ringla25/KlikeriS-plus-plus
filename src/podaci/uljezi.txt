@@ -1,0 +1,57 @@
+reke|Dunav, Sava, Tisa, Morava, Drina, Timok, Ibar|Tara, Kopaonik, Zlatibor
+planine|Kopaonik, Zlatibor, Rtanj, Avala, Fruška gora, Durmitor|Vlasina, Neretva, Palić
+glavni gradovi|Pariz, Madrid, Rim, Beč, Atina, Lisabon, Budimpešta|Barselona, Milano, Istanbul, Minhen
+gudački instrumenti|violina, viola, violončelo, kontrabas, gusle|flauta, harmonika, bubanj
+duvački instrumenti|flauta, truba, klarinet, oboa, trombon, frula|čelo, harfa, tambura
+voće|kruška, šljiva, breskva, kajsija, trešnja, dunja|krompir, rotkva, cvekla
+korenasto povrće|šargarepa, cvekla, rotkva, celer, ren|spanać, blitva, kelj
+sisari|delfin, kit, slepi miš, jež, vidra|ajkula, pingvin, kornjača
+ptice|noj, pingvin, roda, sova, detlić, kos|slepi miš, leptir, vilin konjic
+ribe|som, šaran, štuka, pastrmka, ajkula|delfin, kit, hobotnica
+insekti|pčela, mrav, leptir, buba-mara, komarac|pauk, škorpija, stonoga
+gmizavci|zmija, gušter, krokodil, kornjača, kameleon|žaba, daždevnjak, puž
+planete|Mars, Venera, Saturn, Jupiter, Neptun, Merkur|Mesec, Sunce, Sirijus
+metali|gvožđe, bakar, zlato, olovo, cink, živa|staklo, dijamant, sumpor
+gasovi|kiseonik, azot, vodonik, helijum, neon|natrijum, ugljenik, jod
+četvorouglovi|kvadrat, romb, trapez, pravougaonik, deltoid|šestougao, trougao, elipsa
+geometrijska tela|kocka, lopta, kupa, valjak, piramida|kvadrat, krug, romb
+prosti brojevi|2, 3, 7, 11, 13, 17, 19, 23|9, 15, 21, 27
+kvadrati celih brojeva|4, 9, 16, 25, 49, 81, 121|50, 72, 90, 111
+deljivi sa 3|12, 27, 51, 63, 87, 111|62, 77, 89, 101
+glagoli|trčati, misliti, spavati, pevati, rasti|trčanje, misao, san
+pridevi|zelen, brz, pametan, tužan, visok|zelenilo, brzina, pamet
+prilozi za vreme|juče, sutra, sada, uvek, danas|ovde, brzo, malo
+veznici|i, ali, ili, a, nego|na, pod, kroz
+predlozi|na, pod, kroz, iznad, pored|jer, ali, dakle
+padeži|nominativ, genitiv, dativ, akuzativ, lokativ|aorist, perfekat, imperativ
+glagolska vremena|aorist, perfekat, futur, imperfekat, prezent|vokativ, instrumental, dativ
+sportovi sa loptom|košarka, odbojka, rukomet, fudbal, vaterpolo|badminton, hokej, plivanje
+sportovi sa reketom|tenis, badminton, stoni tenis, skvoš|golf, kriket, odbojka
+šahovske figure|top, lovac, skakač, kralj, dama|džoker, kec, žandar
+drago kamenje|rubin, safir, smaragd, dijamant, opal|bronza, mesing, čelik
+nazivi boja|plava, žuta, crvena, zelena, ljubičasta|svetla, bleda, tamna
+meseci sa 31 danom|januar, mart, maj, jul, avgust, oktobar|april, jun, novembar
+meseci sa 30 dana|april, jun, septembar, novembar|maj, avgust, februar
+mere za dužinu|metar, kilometar, milja, palac, stopa|litar, gram, hektar
+mere za masu|gram, kilogram, tona, dekagram|litar, metar, sat
+čula i njihovi organi|oko, uvo, nos, jezik, koža|srce, jetra, bubreg
+kosti|butna kost, lobanja, rebro, ključnjača, lopatica|biceps, tetiva, jetra
+srpski pisci|Ivo Andrić, Branislav Nušić, Miloš Crnjanski, Danilo Kiš, Bora Stanković|Nikola Tesla, Paja Jovanović, Stevan Mokranjac
+dela Branislava Nušića|Gospođa ministarka, Pokojnik, Sumnjivo lice, Narodni poslanik|Zona Zamfirova, Koštana, Na Drini ćuprija
+naučnici|Nikola Tesla, Mihajlo Pupin, Milutin Milanković, Marija Kiri|Paja Jovanović, Uroš Predić, Vuk Karadžić
+slikari|Pikaso, Van Gog, Da Vinči, Paja Jovanović, Nadežda Petrović|Mocart, Bah, Betoven
+kompozitori|Mocart, Bah, Betoven, Vivaldi, Šopen|Rembrant, Mone, Šekspir
+okeani i mora|Jadransko, Crno, Egejsko, Tihi okean, Baltičko|Ohridsko, Skadarsko, Bajkalsko
+ostrva|Krf, Kreta, Sicilija, Malta, Island|Italija, Portugal, Danska
+evropske države|Srbija, Norveška, Poljska, Grčka, Irska|Maroko, Čile, Egipat
+kontinenti|Afrika, Azija, Evropa, Australija, Antarktik|Grenland, Indija, Rusija
+listopadno drveće|hrast, bukva, lipa, breza, topola|bor, jela, smrča
+četinari|bor, jela, smrča, tuja, kleka|hrast, jasen, lipa
+mlečni proizvodi|sir, kajmak, jogurt, puter, pavlaka|margarin, majonez, kvasac
+začini|biber, cimet, aleva paprika, lovor, kurkuma|brašno, pirinač, kvasac
+vozila na šinama|voz, tramvaj, metro, drezina|trolejbus, autobus, taksi
+plovila|brod, čamac, splav, jedrilica, kajak|zmaj, bicikl, žičara
+delovi računara|procesor, tastatura, monitor, miš, disk|pisaća mašina, televizor, frižider
+junaci bajki|Pepeljuga, Snežana, Trnova Ružica, Crvenkapa|Tom Sojer, Robinzon Kruso, Šerlok Holms
+grčki bogovi|Zevs, Atina, Apolon, Posejdon, Had|Perun, Odin, Cezar
+srpski vladari|Stefan Nemanja, car Dušan, knez Lazar, Miloš Obrenović|Vuk Karadžić, Dositej Obradović, Hajduk Veljko
