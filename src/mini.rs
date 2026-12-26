@@ -1020,12 +1020,9 @@ mod testovi {
     #[test]
     fn nasumicni_klikovi_i_slike() {
         let iz = crate::disk::Izvori::za_probu();
-        if !iz.ima_kefalo() {
-            return;
-        }
         let mut r = crate::pravila::Slucaj::new(3);
         let mut ime = HashSet::new();
-        for i in 0..BROJ {
+        for i in (0..BROJ).filter(|i| iz.ima_kefalo(OZNAKA[*i])) {
             let mut m = nova(i);
             let mut a = m.s.clone();
             a.sort();

@@ -91,12 +91,21 @@ pub const OPISI: [Opis; 45] = [
 /// Prvih dvadeset je iz Kefala, ostale su nove.
 pub const KEFALO: usize = 20;
 pub const BROJ: usize = OPISI.len();
+/// Sa daljinskim upravljacem se ne igraju kako treba: velike resetke, trazenje mesta na slici, kose table i dugo kucanje.
+const TESKE_NA_TV: [&str; 11] = ["viktorija", "lokomotiva", "krstarica6", "krstarica8", "mostovi", "razlike", "sah", "sudoku", "ukrstenica", "mine", "slika"];
+pub fn teska_na_tv(i: usize) -> bool {
+    TESKE_NA_TV.contains(&OPISI[i].kljuc)
+}
 const NA_STRANI: usize = 20;
 /// tihi zvuk za dugmad i ikone
 const MENI: u8 = 11;
 const IKONA: (f32, f32) = (68.0, 58.0);
 const TABLA: Mesto = Mesto { x: 34.0, y: 58.0, k: 0.72, suf: "" };
 const CILJ: Mesto = Mesto { x: 36.0, y: 282.0, k: 0.215, suf: "@4" };
+/// krupan raspored: zadatak zauzima skoro ceo panel, a pravila se otvaraju dugmetom
+const TABLA_K: Mesto = Mesto { x: 23.0, y: 47.0, k: 0.9, suf: "" };
+const CILJ_K: Mesto = Mesto { x: 24.0, y: 321.0, k: 0.17, suf: "@4" };
+const DUGMAD_K: [Polje; 4] = [(336.0, 320.0, 76.0, 25.0), (418.0, 320.0, 76.0, 25.0), (418.0, 348.0, 76.0, 25.0), (336.0, 348.0, 76.0, 25.0)];
 const ISPOCETKA: Polje = (416.0, 170.0, 62.0, 23.0);
 const LISTA: Polje = (416.0, 197.0, 62.0, 23.0);
 const NAZAD: Polje = (416.0, 224.0, 62.0, 23.0);
@@ -116,13 +125,17 @@ enum Prozorcic {
     Ime(usize),
     /// meni tokom mini igre na TV daljinskom: 0 nastavi, 1 ispocetka, 2 lista, 3 nazad u meni
     Meni(usize),
+    /// pravila igre, krupno
+    Pravila,
 }
 pub struct Igraonica {
     /// None dok se bira igra
     pub igra: Option<usize>,
     /// upravljanje TV daljinskim
     pub daljinski: bool,
-    /// izabrana ikona u meniju mini igara
+    /// veca tabla i vece ikone, za televizor i telefon
+    krupno: bool,
+    /// izabrana ikona u meniju mini igara, po redu u `igrive`
     izbor: usize,
     igre: Vec<Option<Box<dyn Zadatak>>>,
     pub liste: Liste,
@@ -134,8 +147,8 @@ pub struct Igraonica {
     /// menja se sa svakom novom igrom, da zadaci ne budu isti
     pub seme: u64,
     strana: usize,
-    /// prva igra u meniju; igre pre nje nemaju slike u ovoj instalaciji
-    pub od: usize,
+    /// igre u meniju; ostale nemaju slike u ovoj instalaciji ili ne odgovaraju uredjaju
+    pub igrive: Vec<usize>,
     nad: (f32, f32),
     prozor: Prozorcic,
     ime: String,
@@ -145,8 +158,13 @@ pub struct Igraonica {
 }
 impl Default for Igraonica {
     fn default() -> Self {
-        Igraonica { igra: None, daljinski: false, izbor: 0, igre: (0..BROJ).map(|_| None).collect(), liste: Liste::default(), dan: 0, zvuk: 0, prosli_rekord: None, seme: 1, strana: 0, od: 0, nad: (0.0, 0.0), prozor: Prozorcic::Nema, ime: String::new(), ceka: 0.0, t: 0.0 }
+        Igraonica { igra: None, daljinski: false, krupno: false, izbor: 0, igre: (0..BROJ).map(|_| None).collect(), liste: Liste::default(), dan: 0, zvuk: 0, prosli_rekord: None, seme: 1, strana: 0, igrive: (0..BROJ).collect(), nad: (0.0, 0.0), prozor: Prozorcic::Nema, ime: String::new(), ceka: 0.0, t: 0.0 }
     }
+}
+/// Krupno: cetiri u redu, dvanaest na strani.
+fn ikona_krupna(i: usize) -> Polje {
+    let i = i % 12;
+    (34.0 + 118.0 * (i % 4) as f32, 58.0 + 93.0 * (i / 4) as f32, 88.0, 70.0)
 }
 fn ikona(i: usize) -> Polje {
     let i = i % NA_STRANI;
@@ -192,9 +210,43 @@ impl Igraonica {
     pub fn sa(seme: u64) -> Self {
         Igraonica { seme, ..Igraonica::default() }
     }
-    /// Izostavlja iz menija igre pre `od`.
-    pub fn od_igre(self, od: usize) -> Self {
-        Igraonica { od, izbor: od, ..self }
+    pub fn sa_igrama(self, igrive: Vec<usize>) -> Self {
+        Igraonica { igrive, ..self }
+    }
+    pub fn postavi_krupno(&mut self, da: bool) {
+        if da != self.krupno {
+            self.krupno = da;
+            self.strana = self.izbor / self.po_strani();
+        }
+    }
+    fn po_strani(&self) -> usize {
+        if self.krupno { 12 } else { NA_STRANI }
+    }
+    fn u_redu(&self) -> usize {
+        if self.krupno { 4 } else { 5 }
+    }
+    fn ikona(&self, i: usize) -> Polje {
+        if self.krupno { ikona_krupna(i) } else { ikona(i) }
+    }
+    fn mesto_table(&self) -> Mesto {
+        if self.krupno { TABLA_K } else { TABLA }
+    }
+    fn mesto_cilja(&self) -> Mesto {
+        if self.krupno { CILJ_K } else { CILJ }
+    }
+    /// Dugmad za prethodnu i sledecu stranu menija.
+    fn strelice(&self) -> [Polje; 2] {
+        if self.krupno { [(110.0, 338.0, 62.0, 26.0), (346.0, 338.0, 62.0, 26.0)] } else { [STR_L, STR_D] }
+    }
+    /// Ispocetka, lista, nazad i pravila (samo krupno).
+    fn dugmad(&self) -> [Option<Polje>; 4] {
+        if self.krupno { DUGMAD_K.map(Some) } else { [Some(ISPOCETKA), Some(LISTA), Some(NAZAD), None] }
+    }
+    fn dugme_na(&self, x: f32, y: f32) -> Option<usize> {
+        self.dugmad().iter().position(|p| p.is_some_and(|p| u(p, x, y)))
+    }
+    pub fn postavi_igre(&mut self, igrive: Vec<usize>) {
+        (self.igrive, self.izbor, self.strana) = (igrive, 0, 0);
     }
     fn z(&self) -> Option<&dyn Zadatak> {
         self.igre[self.igra?].as_deref()
@@ -216,6 +268,10 @@ impl Igraonica {
             self.nova(i);
         }
     }
+    #[doc(hidden)]
+    pub fn pregled(&mut self, i: usize) {
+        self.otvori(i);
+    }
     pub fn u_meni(&mut self) {
         (self.igra, self.prozor, self.ceka) = (None, Prozorcic::Nema, 0.0);
     }
@@ -223,12 +279,12 @@ impl Igraonica {
         matches!(self.prozor, Prozorcic::Ime(_))
     }
     fn strana_ukupno(&self) -> usize {
-        (BROJ - self.od).div_ceil(NA_STRANI)
+        self.igrive.len().div_ceil(self.po_strani())
     }
-    /// Igre na otvorenoj strani menija.
+    /// Mesta u `igrive` na otvorenoj strani menija.
     fn na_strani(&self) -> std::ops::Range<usize> {
-        let a = self.od + self.strana * NA_STRANI;
-        a..(a + NA_STRANI).min(BROJ)
+        let a = self.strana * self.po_strani();
+        a..(a + self.po_strani()).min(self.igrive.len())
     }
     fn strana(&mut self, d: i32) {
         let n = self.strana_ukupno() as i32;
@@ -236,16 +292,17 @@ impl Igraonica {
     }
     fn ikona_na(&self, x: f32, y: f32) -> Option<usize> {
         self.na_strani().find(|i| {
-            let p = ikona(*i - self.od);
+            let p = self.ikona(*i);
             u((p.0, p.1, p.2, p.3 + 12.0), x, y)
         })
     }
-    fn na_tabli(x: f32, y: f32) -> Option<(f32, f32)> {
-        let (a, b) = ((x - TABLA.x) / TABLA.k, (y - TABLA.y) / TABLA.k);
+    fn na_tabli(&self, x: f32, y: f32) -> Option<(f32, f32)> {
+        let (a, b) = ((x - self.mesto_table().x) / self.mesto_table().k, (y - self.mesto_table().y) / self.mesto_table().k);
         ((0.0..525.0).contains(&a) && (0.0..300.0).contains(&b)).then_some((a, b))
     }
     fn nad_ciljem(&self) -> bool {
-        u((CILJ.x, CILJ.y, 525.0 * CILJ.k, 300.0 * CILJ.k), self.nad.0, self.nad.1) && self.prozor == Prozorcic::Nema
+        let c = self.mesto_cilja();
+        u((c.x, c.y, 525.0 * c.k, 300.0 * c.k), self.nad.0, self.nad.1) && self.prozor == Prozorcic::Nema
     }
     /// Zadatak je nesto uradio: upamti zvuk, a na kraju proveri da li rezultat ide na listu.
     fn primi(&mut self, i: Ishod) -> Ishod {
@@ -289,8 +346,9 @@ impl Igraonica {
     }
     pub fn mis(&mut self, x: f32, y: f32) {
         self.nad = (x, y);
+        let na = self.na_tabli(x, y);
         if let Some(z) = self.igra.and_then(|i| self.igre[i].as_mut()) {
-            let (a, b) = Self::na_tabli(x, y).unwrap_or((-1.0, -1.0));
+            let (a, b) = na.unwrap_or((-1.0, -1.0));
             z.mis(a, b);
         }
     }
@@ -298,8 +356,9 @@ impl Igraonica {
         match (self.prozor, self.igra) {
             (Prozorcic::Ime(_), _) => u(DESNO, x, y) || u(LEVO, x, y),
             (Prozorcic::Lista(..), _) => u(DESNO, x, y),
-            (_, None) => self.ikona_na(x, y).is_some() || self.strana_ukupno() > 1 && (u(STR_L, x, y) || u(STR_D, x, y)),
-            _ => [ISPOCETKA, LISTA, NAZAD].iter().any(|p| u(*p, x, y)) || !self.nad_ciljem() && Self::na_tabli(x, y).is_some_and(|(a, b)| self.z().is_some_and(|z| z.moze(a, b))),
+            (_, None) => self.ikona_na(x, y).is_some() || self.strana_ukupno() > 1 && self.strelice().iter().any(|p| u(*p, x, y)),
+            (Prozorcic::Pravila, _) => true,
+            _ => self.dugme_na(x, y).is_some() || !self.nad_ciljem() && self.na_tabli(x, y).is_some_and(|(a, b)| self.z().is_some_and(|z| z.moze(a, b))),
         }
     }
     pub fn ime_sad(&self) -> Option<&String> {
@@ -324,32 +383,42 @@ impl Igraonica {
                 self.prozor = Prozorcic::Nema;
                 return Ishod::Izbor;
             }
+            Prozorcic::Pravila => {
+                self.prozor = Prozorcic::Nema;
+                return Ishod::Izbor;
+            }
             Prozorcic::Nema => {}
             _ => return Ishod::Nista,
         }
         let Some(i) = self.igra else {
-            if self.strana_ukupno() > 1 && (u(STR_L, x, y) || u(STR_D, x, y)) {
-                self.strana(if u(STR_L, x, y) { -1 } else { 1 });
+            if self.strana_ukupno() > 1 && self.strelice().iter().any(|p| u(*p, x, y)) {
+                self.strana(if u(self.strelice()[0], x, y) { -1 } else { 1 });
                 return Ishod::Izbor;
             }
             let Some(i) = self.ikona_na(x, y) else { return Ishod::Nista };
-            self.otvori(i);
+            self.izbor = i;
+            self.otvori(self.igrive[i]);
             return Ishod::Izbor;
         };
-        if u(ISPOCETKA, x, y) {
+        let dugme = self.dugme_na(x, y);
+        if dugme == Some(3) {
+            self.prozor = Prozorcic::Pravila;
+            return Ishod::Izbor;
+        }
+        if dugme == Some(0) {
             self.nova(i);
             self.ceka = 0.0;
             return Ishod::Izbor;
         }
-        if u(LISTA, x, y) {
+        if dugme == Some(1) {
             self.prozor = Prozorcic::Lista(i, None);
             return Ishod::Izbor;
         }
-        if u(NAZAD, x, y) {
+        if dugme == Some(2) {
             self.u_meni();
             return Ishod::Izbor;
         }
-        let Some((a, b)) = Self::na_tabli(x, y) else { return Ishod::Nista };
+        let Some((a, b)) = self.na_tabli(x, y) else { return Ishod::Nista };
         let r = self.igre[i].as_mut().map_or(Ishod::Nista, |z| z.klik(a, b));
         self.primi(r)
     }
@@ -364,7 +433,7 @@ impl Igraonica {
                 }
                 return Ishod::Nista;
             }
-            Prozorcic::Lista(..) => {
+            Prozorcic::Lista(..) | Prozorcic::Pravila => {
                 if matches!(t, Taster::Izlaz | Taster::Potvrda | Taster::Razmak) {
                     self.prozor = Prozorcic::Nema;
                 }
@@ -372,8 +441,8 @@ impl Igraonica {
             }
             Prozorcic::Meni(m) => {
                 match t {
-                    Taster::Gore => self.prozor = Prozorcic::Meni((m + 3) % 4),
-                    Taster::Dole => self.prozor = Prozorcic::Meni((m + 1) % 4),
+                    Taster::Gore => self.prozor = Prozorcic::Meni((m + 4) % 5),
+                    Taster::Dole => self.prozor = Prozorcic::Meni((m + 1) % 5),
                     Taster::Izlaz => {
                         self.u_meni();
                         return Ishod::Izbor;
@@ -391,6 +460,7 @@ impl Igraonica {
                                 self.ceka = 0.0;
                             }
                             2 => self.prozor = Prozorcic::Lista(i, None),
+                            3 => self.prozor = Prozorcic::Pravila,
                             _ => self.u_meni(),
                         }
                     }
@@ -403,56 +473,56 @@ impl Igraonica {
         match (self.igra, t) {
             (None, Taster::Izlaz) => Ishod::Zatvori,
             (None, Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole) if self.daljinski => {
-                let ukupno = BROJ - self.od;
-                let mut rel = self.izbor.saturating_sub(self.od).min(ukupno - 1);
-                let u_strani = rel % NA_STRANI;
+                let (ns, ur) = (self.po_strani(), self.u_redu());
+                let ukupno = self.igrive.len();
+                let mut rel = self.izbor.min(ukupno - 1);
+                let u_strani = rel % ns;
                 let baza = rel - u_strani;
-                let na_str = (ukupno - baza).min(NA_STRANI);
+                let na_str = (ukupno - baza).min(ns);
                 rel = match t {
                     Taster::Levo => {
-                        if u_strani % 5 > 0 {
+                        if u_strani % ur > 0 {
                             rel - 1
                         } else if baza > 0 {
-                            (baza - NA_STRANI + u_strani + 4).min(ukupno - 1)
+                            (baza - ns + u_strani + ur - 1).min(ukupno - 1)
                         } else {
-                            let zadnja = (self.strana_ukupno() - 1) * NA_STRANI;
-                            (zadnja + u_strani + 4).min(ukupno - 1)
+                            let zadnja = (self.strana_ukupno() - 1) * ns;
+                            (zadnja + u_strani + ur - 1).min(ukupno - 1)
                         }
                     }
                     Taster::Desno => {
-                        if u_strani % 5 < 4 && rel + 1 < baza + na_str {
+                        if u_strani % ur < ur - 1 && rel + 1 < baza + na_str {
                             rel + 1
-                        } else if baza + NA_STRANI < ukupno {
-                            (baza + NA_STRANI + u_strani / 5 * 5).min(ukupno - 1)
+                        } else if baza + ns < ukupno {
+                            (baza + ns + u_strani / ur * ur).min(ukupno - 1)
                         } else {
-                            (u_strani / 5 * 5).min(ukupno - 1)
+                            (u_strani / ur * ur).min(ukupno - 1)
                         }
                     }
                     Taster::Gore => {
-                        if u_strani >= 5 {
-                            rel - 5
+                        if u_strani / ur > 0 {
+                            rel - ur
                         } else {
-                            let kol = u_strani % 5;
-                            let red = (na_str - 1) / 5;
-                            let k = baza + red * 5 + kol;
-                            if k < baza + na_str { k } else { k.saturating_sub(5) }
+                            let kol = u_strani % ur;
+                            let red = (na_str - 1) / ur;
+                            let k = baza + red * ur + kol;
+                            if k < baza + na_str { k } else { k.saturating_sub(ur) }
                         }
                     }
                     _ => {
-                        if rel + 5 < baza + na_str {
-                            rel + 5
+                        if rel + ur < baza + na_str {
+                            rel + ur
                         } else {
-                            baza + (u_strani % 5)
+                            baza + (u_strani % ur)
                         }
                     }
                 };
-                self.izbor = self.od + rel;
-                self.strana = rel / NA_STRANI;
+                self.izbor = rel;
+                self.strana = rel / self.po_strani();
                 Ishod::Izbor
             }
             (None, Taster::Potvrda | Taster::Razmak) if self.daljinski => {
-                let k = self.izbor.clamp(self.od, BROJ - 1);
-                self.otvori(k);
+                self.otvori(self.igrive[self.izbor.min(self.igrive.len() - 1)]);
                 Ishod::Izbor
             }
             (None, Taster::Levo | Taster::Desno) if self.strana_ukupno() > 1 => {
@@ -490,11 +560,19 @@ impl Igraonica {
             Prozorcic::Ime(m) => {
                 crtaj_upis(&mut o, m, OPISI[self.igra.unwrap_or(0)].mera, self.rezultat(), &self.ime, self.t);
             }
+            Prozorcic::Pravila => {
+                if let Some(op) = self.igra.map(|i| &OPISI[i]) {
+                    prozorcic(&mut o, (40.0, 60.0, 438.0, 262.0));
+                    naslov(&mut o, op.ime, (60.0, 72.0, 398.0, 40.0), 32.0);
+                    let h = pasus(&mut o, op.cilj, 62.0, 124.0, 394.0, 23.0, CRV);
+                    pasus_u(&mut o, op.pravila, (62.0, 130.0 + h, 394.0, 184.0 - h), 21.0, LJUB);
+                }
+            }
             Prozorcic::Meni(m) => {
                 prozorcic(&mut o, (124.0, 86.0, 270.0, 218.0));
                 naslov(&mut o, "Mini igra", (134.0, 96.0, 250.0, 32.0), 25.0);
-                for (i, (t, b)) in [("Nastavi", "ZEL"), ("Ispočetka", "PLA"), ("Lista najboljih", "PLA"), ("Nazad u meni", "CRV")].into_iter().enumerate() {
-                    dugme(&mut o, (154.0, 138.0 + 38.0 * i as f32, 210.0, 30.0), t, if i == m { "ZUT" } else { b });
+                for (i, (t, b)) in [("Nastavi", "ZEL"), ("Ispočetka", "PLA"), ("Lista najboljih", "PLA"), ("Pravila", "PLA"), ("Nazad u meni", "CRV")].into_iter().enumerate() {
+                    dugme(&mut o, (154.0, 132.0 + 33.0 * i as f32, 210.0, 28.0), t, if i == m { "ZUT" } else { b });
                 }
             }
         }
@@ -505,26 +583,30 @@ impl Igraonica {
     }
     fn meni(&self, o: &mut Vec<Crtez>) {
         naslov(o, "Izaberi mini igru", (100.0, 24.0, 318.0, 30.0), 25.0);
-        let nad = self.ikona_na(self.nad.0, self.nad.1).or_else(|| self.daljinski.then_some(self.izbor.clamp(self.od, BROJ - 1)));
-        for k in self.na_strani() {
-            let p = ikona(k - self.od);
-            if nad == Some(k) {
+        let nad = self.ikona_na(self.nad.0, self.nad.1).or_else(|| self.daljinski.then_some(self.izbor.min(self.igrive.len() - 1)));
+        for m in self.na_strani() {
+            let (k, p) = (self.igrive[m], self.ikona(m));
+            if nad == Some(m) {
                 o.push(Crtez::Boja([255, 40, 90], p.0 - 3.0, p.1 - 3.0, p.2 + 6.0, p.3 + 6.0));
             }
             o.push(Crtez::Slika(ime_ikone(k), p.0, p.1, p.2, p.3, CELA));
             if let Some(r) = self.liste.najbolji(OPISI[k].kljuc) {
                 natpis(o, &OPISI[k].mera.pisi(r), p.0 + 4.0, p.1 + 1.0, 14.0, [255, 240, 80]);
             }
-            sredina(o, OPISI[k].ime, (p.0 - 11.0, p.1 + p.3, p.2 + 22.0, 11.5), 12.5, LJUB);
+            let v = if self.krupno { 17.5 } else { 12.5 };
+            sredina(o, OPISI[k].ime, (p.0 - 11.0, p.1 + p.3 + 0.5, p.2 + 22.0, v - 1.0), v, LJUB);
         }
         if self.strana_ukupno() > 1 {
-            dugme(o, STR_L, "<", "PLA");
-            dugme(o, STR_D, ">", "PLA");
-            sredina(o, &format!("strana {} od {}", self.strana + 1, self.strana_ukupno()), (190.0, 338.5, 138.0, 16.0), 13.0, LJUB);
+            dugme(o, self.strelice()[0], "<", "PLA");
+            dugme(o, self.strelice()[1], ">", "PLA");
+            sredina(o, &format!("strana {} od {}", self.strana + 1, self.strana_ukupno()), (190.0, if self.krupno { 342.0 } else { 338.5 }, 138.0, 16.0), if self.krupno { 18.0 } else { 13.0 }, LJUB);
         }
     }
     fn tabla(&self, o: &mut Vec<Crtez>, i: usize) {
         let (op, Some(z)) = (&OPISI[i], self.z()) else { return };
+        if self.krupno {
+            return self.tabla_krupno(o, op, z, NAJMANJE.get(i).copied().filter(|n| *n > 0));
+        }
         natpis(o, op.ime, 36.0, 26.0, 25.0, CRV);
         let nad = self.nad_ciljem();
         let ima_cilj;
@@ -552,6 +634,26 @@ impl Igraonica {
         let x = if ima_cilj { 156.0 } else { 38.0 };
         let h = pasus(o, op.cilj, x, 278.0, 474.0 - x, 14.0, CRV);
         pasus_u(o, op.pravila, (x, 279.0 + h, 474.0 - x, 71.0 - h), 13.0, LJUB);
+    }
+    fn tabla_krupno(&self, o: &mut Vec<Crtez>, op: &Opis, z: &dyn Zadatak, najmanje: Option<u32>) {
+        natpis(o, op.ime, 25.0, 17.0, 27.0, CRV);
+        let rekord = self.liste.najbolji(op.kljuc).map_or(String::new(), |r| format!("   Rekord: {}", op.mera.pisi(r)));
+        let najmanje = najmanje.map_or(String::new(), |n| format!(" / {n}"));
+        sredina(o, &format!("{}: {}{najmanje}{rekord}", op.mera.ime(), op.mera.pisi(z.rezultat())), (212.0, 18.0, 280.0, 26.0), 21.0, LJUB);
+        let ima_cilj;
+        if self.nad_ciljem() && z.cilj(o, &TABLA_K) {
+            ima_cilj = z.cilj(o, &CILJ_K);
+        } else {
+            z.scena(o, &TABLA_K);
+            ima_cilj = z.cilj(o, &CILJ_K);
+        }
+        let x = if ima_cilj { 120.0 } else { 26.0 };
+        let p = z.poruka();
+        let t = if z.reseno() { if self.je_rekord() { "Bravo, oborio si rekord!" } else { "Bravo, uspešno si rešio problem!" } } else if p.is_empty() { op.cilj } else { &p };
+        pasus_u(o, t, (x, 321.0, 328.0 - x, 52.0), 20.0, if z.reseno() { CRV } else { LJUB });
+        for ((p, t), b) in DUGMAD_K.into_iter().zip(["Ispočetka", "Lista", "Nazad", "Pravila"]).zip(["ZEL", "ZUT", "PLA", "NAR"]) {
+            dugme(o, p, t, b);
+        }
     }
     fn je_rekord(&self) -> bool {
         self.prosli_rekord.is_none_or(|r| self.igra.is_some_and(|i| if OPISI[i].mera.manje_je_bolje() { self.rezultat() < r } else { self.rezultat() > r }))
@@ -680,7 +782,7 @@ mod testovi {
     fn nasumicno_klikanje_ne_rusi_i_sve_slike_postoje() {
         let iz = crate::disk::Izvori::za_probu();
         let mut r = Slucaj::new(8);
-        let mut g = Igraonica { od: if iz.ima_kefalo() { 0 } else { KEFALO }, ..Igraonica::default() };
+        let mut g = Igraonica::default().sa_igrama(crate::igra::Katalog::ucitaj(&iz).mini);
         let mut ime = std::collections::HashSet::new();
         for _ in 0..60000 {
             let (x, y) = (r.br(518) as f32, r.br(390) as f32);
@@ -696,7 +798,7 @@ mod testovi {
                 ime.extend(o.into_iter().filter_map(|c| if let Crtez::Slika(i, ..) = c { Some(i.split('@').next().unwrap().to_string()) } else { None }));
             }
         }
-        assert!(ime.len() > if iz.ima_kefalo() { 200 } else { 80 }, "{}", ime.len());
+        assert!(ime.len() > if iz.ima_kefalo(1) { 200 } else { 80 }, "{}", ime.len());
         for i in ime {
             assert!(iz.velicina(&i).is_some(), "nema slike {i}");
         }

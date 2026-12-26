@@ -1,4 +1,4 @@
-KlikeriS++ 2.0.0
+KlikeriS++ 2.1.0
 ================
 Nova verzija kviza "Upotrebi klikere" (KlikeriS, Kvark Media i Decja televizija, 2002)
 za danasnje racunare i telefone. Trazi originalni disk ili njegovu .iso sliku.
@@ -33,6 +33,21 @@ U igri
   F11, Alt+Enter   ceo ekran / prozor
   F12              slika ekrana u folderu Pictures
 
+Dzojstik (Xbox, PlayStation, Switch i drugi koje SDL poznaje)
+  krstic, levi stik   strelice
+  A / krst            potvrda            B / krug   nazad
+  X, Y                preskace pricu; dok se kuca: X brise, Y je razmak
+  Start               meni
+  desni stik          pomera pokazivac, a A tada klikce
+
+Podesavanja (F1 ili zupcanik) imaju cetiri kartice
+  Slika    izgled, krupan prikaz, ceo ekran, kvalitet slika, sinhronizacija, broj slika u sekundi,
+           prazna ivica za televizore koji seku sliku, a na telefonu i polozaj ekrana
+  Efekti   stari televizor, filteri boja, osvetljenost, kontrast, zasicenost, linije i tamne ivice,
+           prelazi, konfete
+  Zvuk     jacine i otkucaji u poslednjih deset sekundi
+  Igra     dugme Preskoci, strelice, spice, tastatura (telefon i TV), vibracija
+
 Odgovori se mogu kucati i bez kvacica (c umesto č, dj umesto đ).
 
 Dve verzije, bira se u instaleru
@@ -42,7 +57,8 @@ Dve verzije, bira se u instaleru
 
 Igra za Android telefon
   Na kraju instalacije klikni TELEFON, ili kasnije pokreni: klikeri --apk
-  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.0.0.apk (oko 370 MB).
+  Igra radi i polozeno i uspravno, a kuca se na Android tastaturi ili na onoj u igri (Podesavanja, Igra).
+  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.1.0.apk (oko 1 GB).
   Prebaci ga na telefon (kablom, preko oblaka...), otvori ga tamo i dozvoli
   instaliranje iz tog izvora. Treba Android 7 ili noviji, 64-bitni ARM.
   Taj paket sadrzi originalnu igru sa tvog diska: samo je za tebe, nemoj ga deliti.
@@ -52,9 +68,20 @@ Igra za Android telefon
 Rezultati i podesavanja: ~/.local/share/klikeri/ (Windows: %APPDATA%\klikeri\)
 Ostaju i kad se igra ukloni.
 
+Novo u verziji 2.1.0
+  - vracene mini igre i zadaci iz igre "Imas li kefalo" i slike uvecane pomocu AI
+  - krupan raspored za televizor i telefon, i uspravan ekran na telefonu
+  - Android tastatura na telefonu; na TV-u nema igara koje su teske za daljinski
+  - igra u drustvu ima tablu, cifre, zvuke i najave voditelja iz originala
+  - u igri u drustvu moze da se ukljuci kazna za neuspelu kradju: prvi gubi 1 bod, drugi 2...
+  - otkucaji u poslednjih deset sekundi
+  - teze zagonetke u igri Pogodi rec
+  - prozirni kliker se postavlja pametnije
+  - dzojstik, filteri, efekti i nova podesavanja
+
 Sta je novo u odnosu na igru iz 2002.
   - 131 novo pitanje u kvizu, nove tvrdnje za BumBam
-  - 25 mini igara za jednog, i igra u drustvu za jednog do pet igraca
+  - 37 mini igara za jednog, i igra u drustvu za jednog do pet igraca
   - lista deset najboljih
   - siroki raspored za monitor i poseban za telefon
   - filteri slike starog televizora

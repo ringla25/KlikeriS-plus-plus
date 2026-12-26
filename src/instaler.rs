@@ -453,7 +453,7 @@ mod testovi {
         slikaj(&i, "kraj");
         i.telefon = Telefon::Pravi(0.45);
         slikaj(&i, "telefon");
-        i.telefon = Telefon::Gotov("/home/pera/Preuzimanja/KlikeriS++-2.0.0.apk".into());
+        i.telefon = Telefon::Gotov("/home/pera/Preuzimanja/KlikeriS++-2.1.0.apk".into());
         slikaj(&i, "telefon2");
         i.poruka = Some((Poruka::Greska("Disk je oštećen: ne može da se pročita P01_07.BMP i još 3. Obriši ga mekom krpom ili napravi ISO sliku, pa probaj ponovo.".into()), 0.0));
         slikaj(&i, "greska");

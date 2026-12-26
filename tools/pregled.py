@@ -13,10 +13,29 @@ def recepti():
 def original(n):
     f,i=n.split('_',1) if '_' in n else ('',n); p=f'{D}/disk/SLIKE/{f}/{i}.BMP'
     # slike iz samog programa cita samo igra; za pregled sluzi licna kopija
-    return Image.open(next(f for f in (p,f'{T}/../data/img_org/{n}.png',f'{T}/../data/img/{n}.png') if os.path.exists(f))).convert('RGBA')
-@functools.lru_cache(80)
+    if os.path.exists(p): return Image.open(p).convert('RGBA')
+    f=next(f for f in (f'{T}/../data/img_org/{n}.png',f'{T}/../data/img_ai/{n}.png',f'{T}/../data/img/{n}.png') if os.path.exists(f)); a=Image.open(f).convert('RGBA')
+    # recepti racunaju u velicini iz 2002, a AI slike su trostruko vece
+    return a if 'img_org' in f else a.resize((round(a.width/3),round(a.height/3)),Image.LANCZOS)
+def par(n):
+    # isto sto i disk::par: crtez bez podloge iz dve slike sa razlicitom podlogom
+    import numpy as np
+    v,_,s=n.partition('_')
+    if n=='MREZA': a,b='OKRUZ_SLAKLI1','OKRUZ_SLAKLI4'
+    elif v=='KLIK' and len(s)==1: a,b=f'OKRUZ_A{s}',f'OKRUZ_B{s}'
+    elif v=='KRST': a,b=f'OKRUZ_KRSTA_{s}',f'OKRUZ_KRSTB_{s}'
+    elif v=='CIF' and s[1:]!='0': a,b=f'OKRUZ_A{s[0]}PIT{s[1:]}',f'OKRUZ_B{s[0]}PIT{s[1:]}'
+    else: return None
+    def u(i):
+        f=f'{D}/img_ai/{i}.png'; return np.array((Image.open(f) if os.path.exists(f) else original(i)).convert('RGB')).astype(float)
+    a,b=u(a),u(b); h,w=a.shape[:2]; y,x=(int(h*85/390),int(w*115/518)) if n=='MREZA' else (0,0); P=a[y,x]; d=P-b[y,x]
+    al=(1-((a-b)*d).sum(2)/(d*d).sum()).clip(0,1); al[al<.04]=0
+    c=((a-(1-al)[...,None]*P)/np.maximum(al,1e-3)[...,None]).clip(0,255); return Image.fromarray(np.dstack([c,al*255]).astype('uint8'),'RGBA')
+@functools.lru_cache(120)
 def slika(n):
     n=n.split('@')[0]; R=recepti()
+    if (p:=par(n)): return p
+    if os.path.exists(f'{D}/img_ai/{n}.png'): return Image.open(f'{D}/img_ai/{n}.png').convert('RGBA')
     if os.path.exists(f'{D}/img/{n}.png'): return Image.open(f'{D}/img/{n}.png').convert('RGBA')
     if n in R:
         w,h,m,L=R[n]; a=Image.new('RGBA',(w,h))
@@ -36,7 +55,8 @@ def crtaj(L,w,h):
         if v=='Slika':
             n,x,y,W,H,d=r; s=slika(n); s=s.crop((d[0]*s.width,d[1]*s.height,d[2]*s.width,d[3]*s.height))
             if W<0: W,H=s.width/3,s.height/3
-            s=s.resize((max(1,round(W*K)),max(1,round(H*K)))); a.alpha_composite(s,(max(0,round(x*K)),max(0,round(y*K)))) if x>-1 and y>-1 else None
+            s=s.resize((max(1,round(W*K)),max(1,round(H*K)))); X,Y=round(x*K),round(y*K); s=s.crop((max(0,-X),max(0,-Y),s.width,s.height)) if s.width>-X and s.height>-Y else None; a.alpha_composite(s,(max(0,X),max(0,Y))) if s and X<a.width and Y<a.height else None
+        elif v in('Veo','Duh'): continue
         elif v in('Boja','Snimak'):
             c,x,y,W,H=r if v=='Boja' else ((60,60,110),*r); ImageDraw.Draw(a).rectangle((x*K,y*K,(x+W)*K,(y+H)*K),fill=tuple(c)+(255,))
         elif v=='Tekst':

@@ -1,6 +1,9 @@
 //! Zajednicki delovi igre i alata: kodeci i cista logika (bez SDL-a, pa se lako testiraju).
 pub mod audio_kodek;
+pub mod boje;
+pub mod cestice;
 pub mod crt;
+pub mod dzojstik;
 pub mod opseg;
 pub mod png;
 pub mod jpeg;

@@ -6,8 +6,9 @@ mod zvuk;
 
 use klikeri::igraonica::OPISI;
 use klikeri::liste::{Liste, Upis};
-use klikeri::igra::{Dogadjaj, Igra, Istorija, Katalog, Nacin, Taster};
+use klikeri::igra::{Crtez, Pismo, Dogadjaj, Igra, Istorija, Katalog, Nacin, Taster};
 use klikeri::disk::Izvori;
+use klikeri::dzojstik::{Dzojstik, Radnja};
 use klikeri::skladiste::Skladiste;
 use klikeri::png;
 use sdl::Ulaz;
@@ -36,6 +37,8 @@ KlikeriS++ - nova verzija kviza Upotrebi klikere
     --prepisi DISK DATA IZDANJE   prepisuje original sa diska ili iz .iso slike u DATA (izdanje: puna ili original)
     --pomoc          ovaj tekst
 
+Dzojstik: krstic ili levi stik umesto strelica, A potvrda, B nazad, Start meni, X preskace (dok se kuca: brise),
+desni stik pomera pokazivac, a A tada klikce.
 U igri: F1 otvara podesavanja, F8 igru za vise igraca, F9 mini igre, F10 menja prikaz, F11 ili Alt+Enter menja ceo ekran
 i prozor, F12 snima sliku ekrana, Esc izlazi. Tab preskace pricu, ako je to ukljuceno u podesavanjima.
 Slagalica: strelice ili W A S D. Pitanja da/ne: D ili Y za da, N ili X za ne.
@@ -207,12 +210,15 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     let mut igra = Igra::nova(kat, pitanja, ist, sada.as_secs() as i64 / 86400, seme);
     igra.mini.liste = Liste::citaj(&std::fs::read_to_string(liste()).unwrap_or_default());
     igra.mini.dan = (sada.as_secs() / 86400) as u32;
-    if TELEFON || daljinski {
-        igra.op.prikaz = Nacin::Siroko;
-    }
+    // nova instalacija pocinje novim izgledom; ko je vec birao, ostaje pri svome
+    igra.op.telefon = TELEFON && !daljinski;
+    igra.op.tv_rezim = daljinski;
+    igra.op = igra.op.clone().sa_novim_izgledom(!igra.kat.remake);
     citaj_podesavanja(&mut igra, &std::fs::read_to_string(podesavanja()).unwrap_or_default());
     igra.dodir = dodir;
-    igra.postavi_daljinski(daljinski);
+    if daljinski {
+        igra.postavi_tv();
+    }
     if let Some(n) = nacin {
         igra.op.prikaz = n;
     }
@@ -222,6 +228,8 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     if let Some(mut s) = iz.skladiste.citaj("nova/ikona.png").and_then(|d| png::ucitaj(&d)) {
         ekran.ikona(s.w, s.h, &mut s.px);
     }
+    ekran.vsync(igra.op.vsync);
+    ekran.polozaj(igra.op.polozaj);
     let zvuk = zvuk::Zvuk::novi(iz.clone());
     zvuk.jacine(igra.op.jacine);
     // bez zvucne kartice igra radi dalje, samo tiho
@@ -240,8 +248,27 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     let mut video_ime = false;
     let mut sakrivena_ime = false;
     let mut tastatura_dole = 0.0f32;
+    let mut dzojstik = Dzojstik::default();
+    // najveca visina prozora pri ovoj sirini: po njoj se vidi da li ga je tastatura vec smanjila
+    let mut puna_visina = (0, 0);
+    // KLIKERI_PROBA="2:taster=1073741882 3:slika=/tmp/a.bmp 4:dugme=0 9:kraj": sta se u kojoj sekundi desava, za proveru bez coveka
+    let mut proba: std::collections::VecDeque<(f32, String, String)> = std::env::var("KLIKERI_PROBA").unwrap_or_default().split_whitespace().filter_map(|k| k.split_once(':').map(|(t, s)| (t.parse().unwrap_or(0.0), s.split_once('=').map_or((s.into(), String::new()), |(a, b)| (a.into(), b.into())))).map(|(t, (a, b))| (t, a, b))).collect();
+    let pocetak = Instant::now();
+    let mut merac = (Instant::now(), 0u32, 0u32);
     loop {
-        for u in ekran.ulazi() {
+        let mut ulazi = ekran.ulazi();
+        while proba.front().is_some_and(|p| p.0 <= pocetak.elapsed().as_secs_f32()) {
+            let Some((_, sta, v)) = proba.pop_front() else { break };
+            match sta.as_str() {
+                "taster" => ulazi.push(Ulaz::Taster(v.parse().unwrap_or(0), false, false, false)),
+                "tekst" => ulazi.push(Ulaz::Tekst(v)),
+                "dugme" => ulazi.extend([Ulaz::Dzojstik(v.parse().unwrap_or(0), true), Ulaz::Dzojstik(v.parse().unwrap_or(0), false)]),
+                "osa" => _ = v.split_once(',').map(|(o, v)| ulazi.push(Ulaz::Osa(o.parse().unwrap_or(0), v.parse().unwrap_or(0.0)))),
+                "slika" => _ = ekran.snimi(&v),
+                _ => ulazi.push(Ulaz::Zatvori),
+            }
+        }
+        for u in ulazi {
             match u {
                 Ulaz::Zatvori => igra.izadji(),
                 Ulaz::Velicina => {
@@ -262,12 +289,32 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                     mis = (-1.0, -1.0);
                     igra.mis(-1.0, -1.0);
                 }
+                Ulaz::Osa(o, v) => {
+                    dzojstik.osa(o, v);
+                    if dzojstik.radi() {
+                        igra.postavi_dzojstik(true);
+                    }
+                }
+                Ulaz::Dzojstik(d, dole) => {
+                    igra.postavi_dzojstik(true);
+                    if let Some(r) = dzojstik.dugme(d, dole, igra.ceka_unos_teksta()) {
+                        radnja(r, &mut igra, &mut mis);
+                    }
+                }
                 Ulaz::Mis(x, y) => {
+                    igra.postavi_dzojstik(false);
                     mis = platno.u_igru(&ekran, x, y);
                     igra.mis(mis.0, mis.1);
                 }
                 Ulaz::Pritisak(x, y) => {
+                    igra.postavi_dzojstik(false);
                     mis = platno.u_igru(&ekran, x, y);
+                    // sakrivena sistemska tastatura se vraca dodirom na polje za unos
+                    if sakrivena_ime && igra.mesto_unosa().is_some_and(|(a, b, w, h)| mis.0 >= a && mis.0 < a + w && mis.1 >= b && mis.1 < b + h) {
+                        ekran.tekst_unos(true, None);
+                        sakrivena_ime = false;
+                        video_ime = false;
+                    }
                     igra.pritisak(mis.0, mis.1);
                 }
                 Ulaz::Otpust(x, y) => {
@@ -282,6 +329,9 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 Ulaz::BezFokusa => igra.pauziraj(true),
                 Ulaz::Fajl(_) => {}
                 Ulaz::Tekst(s) => {
+                    if !TELEFON {
+                        igra.postavi_dzojstik(false);
+                    }
                     for ch in s.chars() {
                         if ch == ' ' {
                             // na Androidu sistemska tastatura salje razmak kroz TextInput umesto kroz taster 32
@@ -348,6 +398,9 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
         // posle uspavljivanja racunara vreme u igri ne preskace
         let dt = pre.elapsed().min(Duration::from_millis(250)).as_secs_f64();
         pre = Instant::now();
+        for r in dzojstik.napred(dt as f32) {
+            radnja(r, &mut igra, &mut mis);
+        }
         igra.napred(dt);
         for d in std::mem::take(&mut igra.dogadjaji) {
             if dnevnik {
@@ -374,10 +427,13 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                         ekran.ceo_ekran(igra.op.ceo_ekran);
                     }
                     zvuk.jacine(igra.op.jacine);
+                    ekran.vsync(igra.op.vsync);
+                    ekran.polozaj(igra.op.polozaj);
                     prilagodi(&mut platno, &mut igra, &ekran);
                     prilagodi_prikaz(&mut platno, &mut igra, &ekran, tastatura_dole);
                     sacuvaj(podesavanja(), igra.op.pisi());
                 }
+                Dogadjaj::Vibracija(j, ms) => ekran.vibriraj(j, ms),
                 Dogadjaj::Pauza(da) => zvuk.pauza(da),
                 Dogadjaj::Kraj => {
                     if TELEFON && sistemski_unos {
@@ -413,11 +469,12 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
             }
         }
         let (ew, eh) = ekran.velicina();
+        puna_visina = if puna_visina.0 == ew { (ew, eh.max(puna_visina.1)) } else { (ew, eh) };
         let cilj_dole = if sistemski_unos && !sakrivena_ime {
             let inset = ekran.bezbedno_dole();
             if inset >= eh as f32 * 0.12 {
                 inset
-            } else if ew as f32 >= eh as f32 * 2.1 {
+            } else if ew as f32 >= eh as f32 * 2.1 && !igra.op.telefon || (eh as f32) < puna_visina.1 as f32 * 0.86 {
                 // Android adjustResize je vec smanjio visinu prozora iznad tastature
                 0.0
             } else {
@@ -445,26 +502,65 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
         }
         zvuk.tisina(igra.u_uvodu());
         ekran.pokazi_ruku(igra.klikabilno(mis.0, mis.1));
-        platno.crtaj(&ekran, &igra.scena(), igra.t - igra.snimak_od);
+        let mut scena = igra.scena();
+        if dzojstik.pokazivac() {
+            // pokazivac desnog stika: kliker sa belim obodom
+            let (x, y) = mis;
+            scena.push(Crtez::Slika("ST_POLJE_B".into(), x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 1.0, 1.0]));
+            scena.push(Crtez::Slika(if igra.klikabilno(x, y) { "KLIK_R" } else { "KLIK_B" }.into(), x - 7.0, y - 7.0, 14.0, 14.0, [0.0, 0.0, 1.0, 1.0]));
+        }
+        merac.1 += 1;
+        if merac.0.elapsed() >= Duration::from_millis(500) {
+            merac = (Instant::now(), 0, (merac.1 as f64 / merac.0.elapsed().as_secs_f64()).round() as u32);
+        }
+        if igra.op.broj_slika {
+            scena.push(Crtez::Boja([0, 0, 0], 0.0, 0.0, 46.0, 17.0));
+            scena.push(Crtez::Tekst(format!("{} sl/s", merac.2), 0.0, 1.0, 12.0, [120, 255, 120], Pismo::Obicno, 46.0));
+        }
+        platno.postavi_preko(&ekran, igra.op.ekran);
+        platno.crtaj(&ekran, &scena, igra.t - igra.snimak_od);
         let poceo = Instant::now();
         // skriven prozor ne ceka osvezavanje ekrana, pa ne sme da trosi procesor u prazno
         if !ekran.prikazi() || poceo.elapsed() < Duration::from_micros(200) && pre.elapsed() < Duration::from_millis(3) {
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(if igra.op.vsync { 5 } else { 1 }));
         }
+        if let Some(jedna) = 1_000_000u64.checked_div(igra.op.slika_u_sekundi() as u64) {
+            std::thread::sleep(Duration::from_micros(jedna).saturating_sub(pre.elapsed()));
+        }
+    }
+}
+
+/// Prenosi ono sto je uradjeno dzojstikom u igru; `mis` je pokazivac u koordinatama platna.
+fn radnja(r: Radnja, igra: &mut Igra, mis: &mut (f32, f32)) {
+    let (w, h) = igra.platno();
+    match r {
+        Radnja::Taster(t) => igra.taster(t),
+        Radnja::Pomeraj(dx, dy) => {
+            if mis.0 < 0.0 {
+                *mis = (w / 2.0, h / 2.0);
+            }
+            let v = w.min(h).max(600.0);
+            *mis = ((mis.0 + dx * v).clamp(0.0, w - 1.0), (mis.1 + dy * v).clamp(0.0, h - 1.0));
+            igra.mis(mis.0, mis.1);
+        }
+        Radnja::Pritisak => igra.pritisak(mis.0, mis.1),
+        Radnja::Otpust => igra.otpust(mis.0, mis.1),
     }
 }
 
 fn prilagodi(platno: &mut crtanje::Platno, igra: &mut Igra, e: &sdl::Ekran) {
     let (w, h) = e.velicina();
     igra.ekran(w, h);
-    platno.prilagodi(e, igra.op.prikaz, igra.platno(), igra.op.grafika);
+    platno.izgled(igra.op.boje(), igra.op.rub as f32 / 100.0);
+    platno.prilagodi(e, igra.nacin(), igra.platno(), igra.uvecanje(), igra.op.grafika);
 }
 
 fn prilagodi_prikaz(platno: &mut crtanje::Platno, igra: &mut Igra, e: &sdl::Ekran, dole: f32) {
     let (w, h) = e.velicina();
     let h_vrh = (h as f32 - dole).round().max(160.0) as i32;
-    igra.ekran(w, h_vrh);
-    platno.postavi_prikaz(e, igra.op.prikaz, igra.platno(), dole);
+    // uspravan telefon ostaje uspravan i kad tastatura pokrije dno
+    igra.ekran(w, if h > w { h } else { h_vrh });
+    platno.postavi_prikaz(e, igra.nacin(), igra.platno(), igra.dno_table(), dole);
 }
 
 fn snimi_ekran(e: &sdl::Ekran) {

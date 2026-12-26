@@ -233,6 +233,39 @@ pub struct Izvori {
     /// samo ono cega je bilo i 2002.
     pub remake: bool,
 }
+/// Na originalnom disku je sve sto stoji na tabli nacrtano i na tirkiznoj i na narandzastoj podlozi. Za sliku bez
+/// podloge vraca ta dva imena i mesto (u delovima slike) na kome se vidi samo podloga.
+fn par(ime: &str) -> Option<(String, String, (f32, f32))> {
+    if ime == "MREZA" {
+        return Some(("OKRUZ_SLAKLI1".into(), "OKRUZ_SLAKLI4".into(), (115.0 / 518.0, 85.0 / 390.0)));
+    }
+    let (vrsta, s) = ime.split_once('_')?;
+    let ab = |sta: &dyn Fn(char) -> String| Some((sta('A'), sta('B'), (0.0, 0.0)));
+    match vrsta {
+        "KLIK" if s.len() == 1 => ab(&|p| format!("OKRUZ_{p}{s}")),
+        "KRST" if s.len() == 1 => ab(&|p| format!("OKRUZ_KRST{p}_{s}")),
+        "CIF" if s.len() == 2 && !s.ends_with('0') => ab(&|p| format!("OKRUZ_{p}{}PIT{}", &s[..1], &s[1..])),
+        _ => None,
+    }
+}
+/// Skida podlogu: gde se dve slike razlikuju koliko i podloge, tu nema nicega, a gde su iste, crtez je neproziran.
+fn izdvoji(mut a: Slika, b: &Slika, (mx, my): (f32, f32)) -> Option<Slika> {
+    if (a.w, a.h) != (b.w, b.h) || a.px.len() < 4 {
+        return None;
+    }
+    let m = ((my * a.h as f32) as usize * a.w + (mx * a.w as f32) as usize) * 4;
+    let pod = [0, 1, 2].map(|c| (a.px[m + c] as f32, b.px[m + c] as f32));
+    let svega: f32 = pod.iter().map(|(x, y)| (x - y) * (x - y)).sum::<f32>().max(1.0);
+    for (p, q) in a.px.chunks_exact_mut(4).zip(b.px.chunks_exact(4)) {
+        let isto: f32 = (0..3).map(|c| (p[c] as f32 - q[c] as f32) * (pod[c].0 - pod[c].1)).sum::<f32>() / svega;
+        let n = (1.0 - isto).clamp(0.0, 1.0);
+        for c in 0..3 {
+            p[c] = if n < 0.03 { 0 } else { ((p[c] as f32 - (1.0 - n) * pod[c].0) / n).clamp(0.0, 255.0) as u8 };
+        }
+        p[3] = if n < 0.03 { 0 } else { (n * 255.0).round() as u8 };
+    }
+    Some(a)
+}
 /// Najpre celobrojno uvecanje pa isecanje bi mutilo ivice, zato se isecak odmah svodi na meru.
 type Menjac = fn(&Slika, usize, usize) -> Vec<u8>;
 impl Izvori {
@@ -270,9 +303,9 @@ impl Izvori {
     pub fn ima(&self, sloj: &str) -> bool {
         !self.skladiste.spisak(sloj).is_empty()
     }
-    /// Mini igre iz drugog kviza iste kuce; slike za njih ne idu uz igru.
-    pub fn ima_kefalo(&self) -> bool {
-        self.skladiste.ima("img/MI01_EKRAN.png")
+    /// Slike mini igre iz kviza "Imas li kefalo", po njenoj oznaci; imaju ih samo instalacije u koje su prenete.
+    pub fn ima_kefalo(&self, oznaka: u8) -> bool {
+        self.skladiste.ima(&format!("img/MI{oznaka:02}_EKRAN.png"))
     }
     fn sa_diska(&self, ime: &str) -> Option<String> {
         let (f, i) = ime.split_once('_')?;
@@ -285,30 +318,17 @@ impl Izvori {
         if ime == "CIFRE" {
             return cifre(&self.exe);
         }
-        if let Some(b) = ime.strip_prefix("KLIK_") {
-            return self.kliker(b);
+        if let Some(p) = par(ime) {
+            return izdvoji(self.original(&p.0)?, &self.original(&p.1)?, p.2);
         }
         bmp(&self.skladiste.citaj(&self.sa_diska(ime)?)?)
     }
-    /// Originalni kliker bez podloge. Na disku je svaki nacrtan i na tirkiznoj i na narandzastoj tabli:
-    /// gde se te dve slike razlikuju koliko i table, tu nema nicega, a gde su iste, kliker je neproziran.
-    fn kliker(&self, boja: &str) -> Option<Slika> {
-        let [a, b] = ["OKRUZ_A", "OKRUZ_B"].map(|p| bmp(&self.skladiste.citaj(&self.sa_diska(&format!("{p}{boja}"))?)?));
-        let (mut a, b) = (a?, b?);
-        if (a.w, a.h) != (b.w, b.h) || a.px.len() < 4 {
-            return None;
+    /// Slika uvecana AI modelom: kao PNG, ili kao JPEG u paketu za telefon.
+    fn ai(&self, ime: &str) -> Option<Slika> {
+        if let Some(p) = par(ime) {
+            return izdvoji(self.ai(&p.0)?, &self.ai(&p.1)?, p.2);
         }
-        let pod = [0, 1, 2].map(|c| (a.px[c] as f32, b.px[c] as f32));
-        let svega: f32 = pod.iter().map(|(x, y)| (x - y) * (x - y)).sum::<f32>().max(1.0);
-        for (p, q) in a.px.chunks_exact_mut(4).zip(b.px.chunks_exact(4)) {
-            let isto: f32 = (0..3).map(|c| (p[c] as f32 - q[c] as f32) * (pod[c].0 - pod[c].1)).sum::<f32>() / svega;
-            let n = (1.0 - isto).clamp(0.0, 1.0);
-            for c in 0..3 {
-                p[c] = if n < 0.02 { 0 } else { ((p[c] as f32 - (1.0 - n) * pod[c].0) / n).clamp(0.0, 255.0) as u8 };
-            }
-            p[3] = (n * 255.0).round() as u8;
-        }
-        Some(a)
+        self.png("img_ai", ime).or_else(|| jpeg::ucitaj(&self.skladiste.citaj(&format!("img_ai/{ime}.jpg"))?))
     }
     /// Velicina u trostrukim merama igre, bez otvaranja cele slike.
     pub fn velicina(&self, ime: &str) -> Option<(usize, usize)> {
@@ -330,44 +350,44 @@ impl Izvori {
         if ime == "CIFRE" {
             return Some((1260, 150));
         }
+        if let Some(p) = par(ime) {
+            return self.velicina(&p.0);
+        }
         mere_bmp(&self.skladiste.pocetak(&self.sa_diska(ime)?, 26)?)
     }
     fn png(&self, sloj: &str, ime: &str) -> Option<Slika> {
         png::ucitaj(&self.skladiste.citaj(&format!("{sloj}/{ime}.png"))?)
     }
-    /// `g`: 0 original, 1 AI uvecano, 2 precrtano. Drugi podatak kaze da je slika iz 2002, u izvornoj velicini.
+    /// `g`: 0 original iz 2002, 1 izostreno, 2 uvecano AI modelom. Drugi podatak kaze da je slika iz 2002, u izvornoj velicini.
     pub fn slika(&self, ime: &str, g: u8, menjac: Menjac) -> Option<(Slika, bool)> {
-        let sloj = match g {
-            0 => self.png("img_org", ime),
-            1 => self.png("img_ai", ime),
+        if let Some(s) = match g {
+            0 => self.png("img_org", ime).or_else(|| self.original(ime)),
+            2 => self.ai(ime),
             _ => None,
-        };
-        if let Some(s) = sloj {
+        } {
             return Some((s, g == 0));
-        }
-        if g == 0 {
-            if let Some(s) = self.original(ime) {
-                return Some((s, true));
-            }
         }
         if let Some(s) = self.png("img", ime) {
             return Some((s, false));
         }
         if let Some(r) = self.recepti.get(ime) {
-            return self.skuvaj(ime, r, menjac).map(|s| (s, false));
+            return self.skuvaj(ime, r, g, menjac).map(|s| (s, false));
         }
         let foto = || jpeg::ucitaj(&self.skladiste.citaj(&format!("nova/img/{ime}.jpg"))?);
         self.png("nova/img", ime).or_else(foto).map(|s| (s, false)).or_else(|| self.original(ime).map(|s| (s, true)))
     }
-    fn skuvaj(&self, ime: &str, r: &Recept, menjac: Menjac) -> Option<Slika> {
+    fn skuvaj(&self, ime: &str, r: &Recept, g: u8, menjac: Menjac) -> Option<Slika> {
         let mut o = Slika { w: r.w, h: r.h, px: vec![0; r.w * r.h * 4] };
-        let mut izvori: HashMap<&str, Slika> = HashMap::new();
+        let mut izvori: HashMap<&str, (Slika, f32)> = HashMap::new();
         for d in &r.delovi {
             if !izvori.contains_key(d.ime.as_str()) {
-                izvori.insert(&d.ime, self.original(&d.ime)?);
+                let s = if g == 2 { self.ai(&d.ime) } else { None }.or_else(|| self.original(&d.ime))?;
+                // u receptu su mere originala, a AI slika je tri puta veca
+                let k = self.sirina_originala(&d.ime).map_or(1.0, |w| s.w as f32 / w as f32);
+                izvori.insert(&d.ime, (s, k));
             }
-            let s = &izvori[d.ime.as_str()];
-            let [x, y, w, h] = d.iz.map(|v| v.max(0.0) as usize);
+            let (s, k) = &izvori[d.ime.as_str()];
+            let [x, y, w, h] = d.iz.map(|v| (v.max(0.0) * k) as usize);
             let (w, h) = (w.min(s.w - x.min(s.w)), h.min(s.h - y.min(s.h)));
             let [dx, dy, dw, dh] = d.na;
             if w == 0 || h == 0 || dw < 1.0 || dh < 1.0 {
@@ -388,6 +408,12 @@ impl Izvori {
         }
         Some(o)
     }
+    fn sirina_originala(&self, ime: &str) -> Option<usize> {
+        if let Some((_, o)) = U_EXE.iter().find(|x| x.0 == ime) {
+            return mere_bmp(self.exe.get(*o..)?).map(|m| m.0 / 3);
+        }
+        mere_bmp(&self.skladiste.pocetak(&self.sa_diska(ime)?, 26)?).map(|m| m.0 / 3)
+    }
     /// Imena svih slika koje igra moze da trazi.
     pub fn spisak(&self) -> Vec<String> {
         let mut s: Vec<String> = U_EXE.iter().filter(|_| self.ima_disk()).map(|x| x.0.to_string()).chain(self.recepti.keys().cloned()).collect();
@@ -396,6 +422,11 @@ impl Izvori {
         }
         for ime in self.skladiste.spisak("disk/SLIKE") {
             s.extend(self.skladiste.sa_nastavkom(&format!("disk/SLIKE/{ime}"), "BMP").into_iter().map(|i| format!("{ime}_{i}")));
+        }
+        if self.ima_disk() {
+            s.push("MREZA".into());
+            s.extend("RGBYMT".chars().flat_map(|b| [format!("KRST_{b}"), format!("KLIK_{b}")]));
+            s.extend((1..=9).flat_map(|n| [format!("CIF_U{n}"), format!("CIF_D{n}")]));
         }
         s.sort();
         s.dedup();

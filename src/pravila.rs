@@ -193,7 +193,11 @@ impl Tabla {
         }
         poeni
     }
-    /// Kuda ide providan kliker: slobodno polje najblize tezistu tvojih klikera.
+    /// Kao `za_providan`: na tabli kviza su svi klikeri istog igraca, pa smeta tamo gde bi bilo koja boja dala najvise.
+    pub fn pametan_providan(&self, r: &mut Slucaj) -> Option<(usize, usize)> {
+        za_providan(5, &self.p.concat(), None, r)
+    }
+    /// Pravilo iz 2002: slobodno polje najblize tezistu tvojih klikera, ma sta tu bilo.
     pub fn cilj_providnog(&self, r: &mut Slucaj) -> Option<(usize, usize)> {
         let (mut sx, mut sy, mut n) = (3, 3, 1);
         for y in 0..5 {
@@ -271,6 +275,54 @@ impl Slagalica {
     pub fn pogresnih(&self) -> usize {
         (0..16).filter(|i| self.0[*i] != Self::RESENO[*i]).count()
     }
+}
+
+/// Bodovi za niz od `n` istih: 3, 5, 7...
+fn bodovi_niza(n: i32) -> i32 {
+    if n < 3 { 0 } else { 2 * n - 3 }
+}
+/// Koliko polje `i` vredi boji `b`: najvise ono sto bi tu odmah osvojila, a zatim nizovi koji jos mogu da nastanu.
+fn vrednost_polja(n: usize, p: &[u8], i: usize, b: u8) -> i32 {
+    let (x, y, m) = ((i % n) as i32, (i / n) as i32, n as i32);
+    let na = |k: i32, dx: i32, dy: i32| {
+        let (a, c) = (x + k * dx, y + k * dy);
+        ((0..m).contains(&a) && (0..m).contains(&c)).then(|| p[(c * m + a) as usize])
+    };
+    let mut z = 0;
+    for (dx, dy) in [(1, 0), (0, 1), (1, 1), (1, -1)] {
+        let krak = |s: i32| (1..m).take_while(|k| na(s * k, dx, dy) == Some(b)).count() as i32;
+        let (l, d) = (krak(-1), krak(1));
+        z += 12 * (bodovi_niza(l + d + 1) - bodovi_niza(l) - bodovi_niza(d));
+        // sva tri polja prozora moraju da budu slobodna ili njegova, inace niz tu vise ne moze
+        for od in -2..=0 {
+            let q = [0, 1, 2].map(|k| if od + k == 0 { Some(0) } else { na(od + k, dx, dy) });
+            if q.iter().all(|v| matches!(v, Some(v) if *v == 0 || *v == b)) {
+                z += [0, 1, 5][q.iter().filter(|v| **v == Some(b)).count()];
+            }
+        }
+    }
+    z
+}
+/// Kuda ide providan kliker posle pogresnog odgovora. On je kazna onome ko je otvorio pitanje (`krivac` je njegova
+/// boja): staje na slobodno polje na kome bi mu sledeci kliker najvise vredeo, a ostalima smeta sto manje.
+/// Kad jos niko nema sta da izgubi, ide na sredinu, ili uz njegove klikere.
+pub fn za_providan(n: usize, p: &[u8], krivac: Option<u8>, r: &mut Slucaj) -> Option<(usize, usize)> {
+    let mut boje: Vec<u8> = p.iter().copied().filter(|b| (1..PROVIDAN).contains(b)).collect();
+    boje.sort();
+    boje.dedup();
+    let njegovi: Vec<usize> = (0..n * n).filter(|i| (1..PROVIDAN).contains(&p[*i]) && krivac.is_none_or(|k| k == p[*i])).collect();
+    let sr = |f: &dyn Fn(usize) -> usize| if njegovi.is_empty() { (n as f32 - 1.0) / 2.0 } else { njegovi.iter().map(|i| f(*i) as f32).sum::<f32>() / njegovi.len() as f32 };
+    let (cx, cy) = (sr(&|i| i % n), sr(&|i| i / n));
+    let ocena = |i: usize| {
+        let v: i32 = boje.iter().map(|b| vrednost_polja(n, p, i, *b) * if krivac.is_none_or(|k| k == *b) { 4 } else { -1 }).sum();
+        let d = ((i % n) as f32 - cx).powi(2) + ((i / n) as f32 - cy).powi(2);
+        (v, -(d * 16.0).round() as i32)
+    };
+    let slobodna: Vec<(usize, (i32, i32))> = (0..n * n).filter(|i| p[*i] == 0).map(|i| (i, ocena(i))).collect();
+    let naj = slobodna.iter().map(|x| x.1).max()?;
+    let v: Vec<usize> = slobodna.iter().filter(|x| x.1 == naj).map(|x| x.0).collect();
+    let i = v[r.br(v.len())];
+    Some((i % n, i / n))
 }
 
 #[cfg(test)]
@@ -360,6 +412,39 @@ mod testovi {
             t.stavi(x, y, PROVIDAN);
         }
         assert_eq!(t.cilj_providnog(&mut r), None);
+    }
+    /// Slika table: slova su boje, tacka je prazno, `o` providan.
+    fn t(s: &str) -> (usize, Vec<u8>) {
+        let p: Vec<u8> = s.split_whitespace().collect::<String>().chars().map(|c| match c { '.' => 0, 'o' => PROVIDAN, c => c as u8 - b'0' }).collect();
+        ((p.len() as f32).sqrt() as usize, p)
+    }
+    fn providan(s: &str, krivac: Option<u8>) -> (usize, usize) {
+        let (n, p) = t(s);
+        za_providan(n, &p, krivac, &mut Slucaj::new(3)).unwrap()
+    }
+    #[test]
+    fn providan_smeta_krivcu_a_ne_drugima() {
+        // prazna tabla: sredina
+        assert_eq!(providan("..... ..... ..... ..... .....", Some(1)), (2, 2));
+        // krivcu treba jedno polje za niz od pet; drugi igrac ima jos bolje polje, ali on nije pogresio
+        let s = "11.11.. ....... 22.2... ....... ....... ....... .......";
+        assert_eq!(providan(s, Some(1)), (2, 0));
+        assert_eq!(providan(s, Some(2)), (2, 2));
+        // niz koji je vec zatvoren sa obe strane nema sta da se kvari
+        let v = providan("o11o... ....... ....... ...11.. ....... ....... .......", Some(1));
+        assert!(v == (2, 3) || v == (5, 3), "{v:?}");
+        // igrac koji jos nema klikere: providan ne sme da pokvari tudj zapocet niz
+        let (x, y) = providan("..... .22.. ..... ..... .....", Some(1));
+        assert!(y != 1, "{x} {y}");
+        // kviz: sve boje su igraceve
+        assert_eq!(providan("33.3. ..... 1.... ..... ....4", None), (2, 0));
+        let mut r = Slucaj::new(1);
+        let (n, mut p) = t("..... ..... ..... ..... .....");
+        for _ in 0..25 {
+            let (x, y) = za_providan(n, &p, Some(1), &mut r).unwrap();
+            assert_eq!(std::mem::replace(&mut p[y * n + x], PROVIDAN), 0);
+        }
+        assert_eq!(za_providan(n, &p, Some(1), &mut r), None);
     }
     #[test]
     fn slagalice_mogu_da_se_sloze() {

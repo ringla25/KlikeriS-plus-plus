@@ -95,7 +95,7 @@ pub fn pokreni(radni: PathBuf, opcije: Vec<String>) -> Result<(), String> {
     }
     upisi(&radni, "pid", &std::process::id().to_string())?;
     let mut platno = Platno::novo(std::sync::Arc::new(klikeri::disk::Izvori::otvori(&dir)));
-    platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 2);
+    platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 1.0, 2);
     let mut i = Instaler::novi(folder, meni);
     let (salji, stize) = channel::<(String, original::Nalaz, bool)>();
     let mut trazi = Instant::now() - Duration::from_secs(9);
@@ -109,10 +109,10 @@ pub fn pokreni(radni: PathBuf, opcije: Vec<String>) -> Result<(), String> {
         for u in e.ulazi() {
             match u {
                 Ulaz::Zatvori if i.moze_izlaz() => i.radnje.push(Radnja::Izadji),
-                Ulaz::Velicina => platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 2),
+                Ulaz::Velicina => platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 1.0, 2),
                 Ulaz::IzgubljeneTeksture => {
                     platno.zaboravi();
-                    platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 2);
+                    platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 1.0, 2);
                 }
                 Ulaz::Mis(x, y) => mis = platno.u_igru(&e, x, y),
                 Ulaz::Pritisak(x, y) => {

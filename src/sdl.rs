@@ -59,6 +59,12 @@ extern "C" {
     fn SDL_CreateTexture(r: P, f: u32, a: c_int, w: c_int, h: c_int) -> P;
     fn SDL_DestroyTexture(t: P);
     fn SDL_SetTextureBlendMode(t: P, m: u32) -> bool;
+    fn SDL_SetTextureAlphaMod(t: P, a: u8) -> bool;
+    fn SDL_GetGamepads(n: *mut c_int) -> *mut u32;
+    fn SDL_OpenGamepad(id: u32) -> P;
+    fn SDL_CloseGamepad(g: P);
+    fn SDL_GetGamepadFromID(id: u32) -> P;
+    fn SDL_RumbleGamepad(g: P, nisko: u16, visoko: u16, ms: u32) -> bool;
     fn SDL_SetTextureColorMod(t: P, r: u8, g: u8, b: u8) -> bool;
     fn SDL_UpdateTexture(t: P, r: *const c_void, p: *const c_void, pitch: c_int) -> bool;
     fn SDL_UpdateYUVTexture(t: P, r: *const c_void, y: *const u8, yp: c_int, u: *const u8, up: c_int, v: *const u8, vp: c_int) -> bool;
@@ -132,6 +138,10 @@ pub enum Ulaz {
     MisNapolju,
     /// prozor vise nije onaj sa kojim se radi
     BezFokusa,
+    /// dugme na dzojstiku (raspored kao Xbox, brojevi iz SDL-a) i da li je pritisnuto
+    Dzojstik(u8, bool),
+    /// osa dzojstika od -1 do 1: levi stik 0 i 1, desni 2 i 3
+    Osa(u8, f32),
     Pritisak(f32, f32),
     Otpust(f32, f32),
 }
@@ -167,16 +177,20 @@ impl Ekran {
                 SDL_SetHint(c("SDL_RENDER_DRIVER").as_ptr(), c("vulkan,gpu,opengl,software").as_ptr());
             }
             SDL_SetHint(c("SDL_ANDROID_TRAP_BACK_BUTTON").as_ptr(), c("1").as_ptr());
-            SDL_SetHint(c("SDL_ORIENTATIONS").as_ptr(), c("LandscapeLeft LandscapeRight").as_ptr());
+            // daljinski ostaje tastatura, inace bi ga SDL prijavio kao dzojstik
+            SDL_SetHint(c("SDL_TV_REMOTE_AS_JOYSTICK").as_ptr(), c("0").as_ptr());
+            SDL_SetHint(c("SDL_ORIENTATIONS").as_ptr(), c(if cfg!(feature = "tv") { "LandscapeLeft LandscapeRight" } else { "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown" }).as_ptr());
             SDL_SetHint(c("SDL_AUDIO_DEVICE_STREAM_ROLE").as_ptr(), c("Game").as_ptr());
             if !SDL_Init(32) {
                 return Err(greska());
             }
+            // bez dzojstika igra radi dalje
+            SDL_Init(0x2000);
             let prozor = SDL_CreateWindow(c("KlikeriS++").as_ptr(), w, h, 32 | 8192 | ceo as u64);
             if prozor.is_null() {
                 return Err(greska());
             }
-            SDL_SetWindowMinimumSize(prozor, 640, 480);
+            SDL_SetWindowMinimumSize(prozor, 400, 400);
             let r = SDL_CreateRenderer(prozor, std::ptr::null());
             if r.is_null() {
                 return Err(greska());
@@ -262,6 +276,41 @@ impl Ekran {
             (h - (r.y + r.h)).max(0) as f32
         } else {
             0.0
+        }
+    }
+    pub fn vsync(&self, da: bool) {
+        unsafe { SDL_SetRenderVSync(self.r, da as c_int) };
+    }
+    pub fn vibriraj(&self, jacina: f32, ms: u32) {
+        let v = (jacina.clamp(0.0, 1.0) * 65535.0) as u16;
+        unsafe {
+            let mut n = 0;
+            let l = SDL_GetGamepads(&mut n);
+            for i in 0..if l.is_null() { 0 } else { n as usize } {
+                let g = SDL_GetGamepadFromID(*l.add(i));
+                if !g.is_null() {
+                    SDL_RumbleGamepad(g, v, v / 2, ms);
+                }
+            }
+            SDL_free(l.cast());
+        }
+    }
+    /// Poruka Java delu na telefonu: 0 slobodno, 1 polozeno, 2 uspravno.
+    #[cfg(target_os = "android")]
+    pub fn polozaj(&self, p: u8) {
+        extern "C" {
+            fn SDL_SendAndroidMessage(command: u32, param: c_int) -> bool;
+        }
+        unsafe { SDL_SendAndroidMessage(0x8001, p as c_int) };
+    }
+    #[cfg(not(target_os = "android"))]
+    pub fn polozaj(&self, _: u8) {}
+    /// Providnost cele slike 0..1; boje su premnozene, pa se menjaju zajedno sa njom.
+    pub fn providnost(&self, t: &Tekstura, a: f32) {
+        let v = (a.clamp(0.0, 1.0) * 255.0) as u8;
+        unsafe {
+            SDL_SetTextureAlphaMod(t.t, v);
+            SDL_SetTextureColorMod(t.t, v, v, v);
         }
     }
     pub fn pokazi_ruku(&mut self, da: bool) {
@@ -368,6 +417,15 @@ impl Ekran {
                         o.push(Ulaz::Fajl(tekst(p)));
                     }
                 }
+                0x650 => o.push(Ulaz::Osa(e.0[20], (i16::from_ne_bytes([e.0[24], e.0[25]]) as f32 / 32767.0).max(-1.0))),
+                0x651 | 0x652 => o.push(Ulaz::Dzojstik(e.0[20], u32_(0) == 0x651)),
+                0x653 => _ = unsafe { SDL_OpenGamepad(u32_(16)) },
+                0x654 => unsafe {
+                    let g = SDL_GetGamepadFromID(u32_(16));
+                    if !g.is_null() {
+                        SDL_CloseGamepad(g);
+                    }
+                },
                 8192..=8194 => o.push(Ulaz::IzgubljeneTeksture),
                 _ => {}
             }

@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 pub struct Katalog {
     /// originalni remake: bez svega cega nije bilo 2002.
     pub remake: bool,
-    /// prva mini igra za koju ima slika
-    pub mini_od: usize,
+    /// mini igre za koje ima slika, redom iz menija
+    pub mini: Vec<usize>,
     /// najveci izbor kvaliteta slika
     pub grafika: u8,
     pub anim: HashMap<u8, Vec<f64>>,
@@ -31,8 +31,8 @@ pub struct Katalog {
 
 impl Katalog {
     pub fn ucitaj(iz: &crate::disk::Izvori) -> Self {
-        let kefalo = if iz.ima_kefalo() { 0 } else { crate::igraonica::KEFALO };
-        let mut k = Katalog { remake: iz.remake, mini_od: kefalo, grafika: if iz.ima("img_ai") { 2 } else { 1 }, ..Katalog::default() };
+        let mini = (0..crate::igraonica::BROJ).filter(|i| crate::mini::OZNAKA.get(*i).is_none_or(|o| iz.ima_kefalo(*o))).collect();
+        let mut k = Katalog { remake: iz.remake, mini, grafika: if iz.ima("img_ai") { 2 } else { 1 }, ..Katalog::default() };
         let mut klipovi = vec![];
         for (ime, traje) in iz.trajanja() {
             match (ime.as_str(), ime.strip_prefix('K').and_then(|i| i.split_once('_'))) {
@@ -86,6 +86,8 @@ pub enum Dogadjaj {
     Podesavanja,
     /// mini igra je otvorena: zvuk glavne igre stoji dok se ne zatvori
     Pauza(bool),
+    /// jacina 0..1 i trajanje u milisekundama
+    Vibracija(f32, u32),
     Kraj,
 }
 
@@ -119,6 +121,7 @@ pub enum Pismo {
     Opt,
 }
 
+type Kljuc = (u8, u8, bool, bool);
 /// pod ovim imenom se cuva lista najboljih u kvizu
 const KVIZ: &str = "kviz";
 const NAJBOLJI: ploca::Polje = (44.0, 18.0, 150.0, 26.0);
@@ -135,11 +138,15 @@ pub enum Crtez {
     Staklo(f32, f32, f32, f32, u8),
     /// zatamnjenje celog ekrana 0..1
     Mrak(f32),
+    /// slika sa providnoscu 0..1
+    Duh(String, f32, f32, f32, f32, f32),
+    /// providna boja: boja, neprovidnost, x, y, sirina, visina
+    Veo([u8; 3], f32, f32, f32, f32, f32),
 }
 impl Crtez {
     pub fn pomeri(&mut self, dx: f32, dy: f32) {
         match self {
-            Crtez::Slika(_, x, y, ..) | Crtez::Boja(_, x, y, ..) | Crtez::Tekst(_, x, y, ..) | Crtez::Snimak(x, y, ..) | Crtez::Staklo(x, y, ..) => (*x, *y) = (*x + dx, *y + dy),
+            Crtez::Slika(_, x, y, ..) | Crtez::Boja(_, x, y, ..) | Crtez::Tekst(_, x, y, ..) | Crtez::Snimak(x, y, ..) | Crtez::Staklo(x, y, ..) | Crtez::Duh(_, x, y, ..) | Crtez::Veo(_, _, x, y, ..) => (*x, *y) = (*x + dx, *y + dy),
             Crtez::Mrak(_) => {}
         }
     }
@@ -199,6 +206,27 @@ impl Nacin {
         if self == Nacin::Siroko { (3200.0 / 3.0, 600.0) } else { (800.0, 600.0) }
     }
 }
+/// Raspored delova na ekranu: izlazi iz izabranog prikaza i oblika ekrana.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Raspored {
+    /// kao 2002, i kad je razvuceno
+    Klasik,
+    Siroko,
+    Dugo,
+    /// tabla preko cele visine ekrana, za televizor i telefon
+    Krupno,
+    KrupnoDugo,
+    /// telefon koji stoji uspravno
+    Uspravno,
+}
+impl Raspored {
+    /// Raspored slozen od zasebnih delova: prazna podloga, a okvir, semafor, sat i televizor stoje gde treba.
+    pub fn slozen(self) -> bool {
+        matches!(self, Raspored::Krupno | Raspored::KrupnoDugo | Raspored::Uspravno)
+    }
+}
+/// Red dugmadi u slozenom rasporedu.
+const RED_DUGMADI: [Dugme; 7] = [Dugme::Kraj, Dugme::Drustvo, Dugme::Ponovo, Dugme::Mini, Dugme::Nagrada, Dugme::Podesi, Dugme::Abaut];
 /// Delovi ekrana koji se u sirokom rasporedu pomeraju zajedno.
 #[derive(Clone, Copy, PartialEq)]
 enum Deo {
@@ -333,6 +361,18 @@ pub struct Igra {
     tv_meni: Option<usize>,
     /// ekran je bar dva puta siri nego visi
     pub izduzeno: bool,
+    /// igra se dzojstikom
+    dzojstik: bool,
+    cestice: crate::cestice::Cestice,
+    /// vreme za ukrase, tece i kad igra stoji
+    t_slike: f64,
+    /// sta je bilo na tabli i koji je prozor bio otvoren, da se vidi promena
+    kljuc: (Kljuc, Kljuc),
+    /// od kada je na ekranu sadasnja tabla, i prozor preko nje
+    novo_od: (f64, f64),
+    /// visina platna kad je ekran uspravan; 0 kad je polozen
+    uspravno: f32,
+    ekran_w: i32,
     /// prazan prostor levo od platna, u merama igre
     prazno: f32,
     dirka: Option<Taster>,
@@ -427,8 +467,8 @@ const PX: f32 = 222.0;
 const PY: f32 = 139.0;
 const IZBOR_X: [f32; 3] = [56.0, 196.0, 340.0];
 const IZBOR_Y: [f32; 3] = [53.0, 165.0, 269.0];
-const TABLA_X: [f32; 5] = [101.0, 173.0, 245.0, 315.0, 381.0];
-const TABLA_Y: [f32; 5] = [68.0, 125.0, 180.0, 236.0, 292.0];
+pub const TABLA_X: [f32; 5] = [101.0, 173.0, 245.0, 315.0, 381.0];
+pub const TABLA_Y: [f32; 5] = [68.0, 125.0, 180.0, 236.0, 292.0];
 const BODOVI: [(f32, f32); 10] = [(28., 179.), (48., 250.), (99., 206.), (129., 263.), (190., 224.), (247., 262.), (300., 223.), (360., 256.), (405., 208.), (459., 247.)];
 /// Koliko uzvika KF_DA_n i KF_NE_n postoji u data/zvuk.
 /// Sredine slicica pet nivoa u sirokom prikazu, rasporedjene duz celog glavnog prozora.
@@ -442,13 +482,20 @@ const CELA: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 impl Igra {
     pub fn nova(kat: Katalog, pitanja: Vec<Pitanje>, ist: Istorija, danas: i64, seme: u64) -> Self {
         let vidjena = (0..pitanja.len()).filter(|i| ist.bila.contains(&(pitanja[*i].nivo, pitanja[*i].kategorija, pitanja[*i].broj))).collect();
-        let (mini_od, op) = (kat.mini_od, Opcije::za(kat.grafika, if kat.remake { 0 } else { 4 }));
+        let (mini, op) = (kat.mini.clone(), Opcije::za(kat.grafika, if kat.remake { 0 } else { 4 }));
         Igra {
             dodir: false,
             daljinski: false,
             tast_kursor: (1, 0),
             tv_meni: None,
             izduzeno: false,
+            dzojstik: false,
+            cestice: Default::default(),
+            t_slike: 0.0,
+            kljuc: Default::default(),
+            novo_od: (-9.0, -9.0),
+            uspravno: 0.0,
+            ekran_w: 0,
             prazno: 0.0,
             dirka: None,
             kat,
@@ -517,7 +564,7 @@ impl Igra {
             dosada: 0,
             izlazi: false,
             op, podesi: Default::default(), podesava: false,
-            mini: Igraonica::sa(seme).od_igre(mini_od),
+            mini: Igraonica::sa(seme).sa_igrama(mini),
             upis: None,
             lista: None,
             mini_otvoren: false,
@@ -532,6 +579,25 @@ impl Igra {
         self.op.tv_rezim = da;
         self.mini.daljinski = da;
         self.drustvo.daljinski = da;
+    }
+    /// Dzojstik upravlja isto kao TV daljinski, ali se od igara i podesavanja nista ne sklanja.
+    pub fn postavi_dzojstik(&mut self, da: bool) {
+        if da == self.dzojstik || self.op.tv_rezim {
+            return;
+        }
+        (self.dzojstik, self.daljinski, self.mini.daljinski, self.drustvo.daljinski) = (da, da, da, da);
+        if da && self.panel == Panel::Izbor && self.dozvoljen_izbor && self.nad.is_none() {
+            self.nad = (0..9).find(|i| self.mesta[*i].ishod.is_none());
+        }
+    }
+    pub fn dzojstik(&self) -> bool {
+        self.dzojstik
+    }
+    /// Android TV: igre koje traze mis, sitna polja ili mnogo kucanja se ne nude ni u meniju ni u drustvu.
+    pub fn postavi_tv(&mut self) {
+        self.postavi_daljinski(true);
+        self.kat.mini.retain(|i| !crate::igraonica::teska_na_tv(*i));
+        self.mini.postavi_igre(self.kat.mini.clone());
     }
     pub fn tv_meni_otvoren(&self) -> bool {
         self.tv_meni.is_some()
@@ -601,9 +667,19 @@ impl Igra {
             &["A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ć", "Ž"],
             &["Y", "X", "C", "V", "B", "N", "M", ",", "Razmak", "U redu"],
         ];
+        // u uzak stubac staje samo osam dirki u redu, pa idu azbucnim redom latinice
+        const USKO: [&[&str]; 6] = [
+            &["1", "2", "3", "4", "5", "6", "7", "8"],
+            &["9", "0", "A", "B", "C", "Č", "Ć", "D"],
+            &["Đ", "E", "F", "G", "H", "I", "J", "K"],
+            &["L", "M", "N", "O", "P", "Q", "R", "S"],
+            &["Š", "T", "U", "V", "W", "X", "Y", "Z"],
+            &["Ž", ",", "Briši", "Razmak", "U redu"],
+        ];
         let (x, y, w, h) = self.mesto_tastature();
-        let (k, v) = (w / 12.0, h / 4.0);
-        RED.iter()
+        let (red, n): (&[&[&str]], f32) = if self.raspored() == Raspored::Krupno { (&USKO, 8.0) } else { (&RED, 12.0) };
+        let (k, v) = (w / n, h / red.len() as f32);
+        red.iter()
             .enumerate()
             .map(|(r, red)| {
                 let mut i = 0.0;
@@ -664,8 +740,52 @@ impl Igra {
         self.javi(Dogadjaj::Efekat(n));
     }
 
+    fn vibriraj(&mut self, jacina: f32, ms: u32) {
+        if self.daljinski && self.op.vibracija {
+            self.javi(Dogadjaj::Vibracija(jacina, ms));
+        }
+    }
+    fn iskre(&mut self, koliko: usize) {
+        if self.op.cestice {
+            let (k, a, b) = self.deo(Deo::Glavni);
+            self.cestice.iskre((PX + 259.0) * k + a, (PY + 170.0) * k + b, koliko);
+        }
+    }
+    fn konfete(&mut self) {
+        if self.op.cestice {
+            let w = self.platno().0;
+            self.cestice.konfete(w, 110);
+        }
+    }
+    /// Konfete, prelazi i vibracija: menjaju samo ono sto se vidi.
+    fn ukrasi(&mut self, dt: f64) {
+        self.t_slike += dt;
+        self.cestice.napred(dt as f32);
+        let (faza, reseno) = self.drustvo.stanje_slike();
+        let tabla = (self.panel as u8, if self.drustvo_otvoreno { 1 + faza } else { 0 }, false, false);
+        let prozor = (self.prozor.map_or(0, |p| 1 + p as u8), self.mini.igra.map_or(0, |i| 1 + i as u8), self.podesava || self.tv_meni.is_some(), self.mini_otvoren || self.pauza || self.lista.is_some());
+        if tabla != self.kljuc.0 {
+            self.novo_od.0 = self.t_slike;
+            if self.drustvo_otvoreno && tabla.1 != self.kljuc.0.1 {
+                match reseno {
+                    Some(true) if self.drustvo.na_kraju() => self.konfete(),
+                    Some(true) => {
+                        self.iskre(45);
+                        self.vibriraj(0.5, 180);
+                    }
+                    Some(false) => self.vibriraj(0.9, 350),
+                    None => {}
+                }
+            }
+        }
+        if prozor != self.kljuc.1 {
+            self.novo_od.1 = self.t_slike;
+        }
+        self.kljuc = (tabla, prozor);
+    }
     /// Pomera vreme i okida sve sto je na redu, tacnim redosledom.
     pub fn napred(&mut self, dt: f64) {
+        self.ukrasi(dt);
         if self.mini_otvoren {
             let i = self.mini.napred(dt as f32);
             self.ishod_mini(i);
@@ -1132,6 +1252,10 @@ impl Igra {
         }
         self.unos_ukljucen = false;
         let dobro = ocena == Ocena::Tacno;
+        if dobro {
+            self.iskre(if self.panel == Panel::Pet { 90 } else { 45 });
+        }
+        self.vibriraj(if dobro { 0.5 } else { 0.9 }, if dobro { 180 } else { 350 });
         if self.panel == Panel::Pet {
             return self.voditelj(if dobro { 0x5d } else if prazno { 0x5c } else { 0x5e }, true);
         }
@@ -1178,7 +1302,8 @@ impl Igra {
     fn otkucaj(&mut self) {
         self.sekunde -= 1;
         self.ukljuci(T::Sat, 1.0);
-        if self.panel == Panel::BumBam {
+        // poslednjih deset sekundi se cuje, a u BumBamu sat otkucava sve vreme
+        if self.panel == Panel::BumBam || !self.kat.remake && self.op.otkucaj && (0..10).contains(&self.sekunde) {
             self.efekat(7);
         }
         match (self.panel, self.sekunde) {
@@ -1238,7 +1363,8 @@ impl Igra {
         };
         self.kursor = Some(Kursor { mesto: poc_mesto, boja: b as u8 });
         if b as u8 == PROVIDAN {
-            self.cilj = self.tabla.cilj_providnog(&mut self.r).unwrap_or((0, 0));
+            let c = if self.kat.remake { self.tabla.cilj_providnog(&mut self.r) } else { self.tabla.pametan_providan(&mut self.r) };
+            self.cilj = c.unwrap_or((0, 0));
             self.voditelj(0x2c, true);
         } else if self.prvi_kliker {
             self.prvi_kliker = false;
@@ -1369,6 +1495,9 @@ impl Igra {
     }
     /// Razmera i pomeraj dela ekrana; van sirokog rasporeda sve stoji gde je i u originalu.
     fn deo(&self, d: Deo) -> (f32, f32, f32) {
+        if self.raspored().slozen() {
+            return self.slozen_deo(d);
+        }
         if self.op.prikaz != Nacin::Siroko {
             return (1.0, 0.0, 0.0);
         }
@@ -1391,18 +1520,137 @@ impl Igra {
             Deo::Ikone => (IKONA_K, 0.0, -21.0),
         }
     }
+    pub fn raspored(&self) -> Raspored {
+        match (self.op.prikaz, self.izduzeno) {
+            _ if self.uspravno > 0.0 => Raspored::Uspravno,
+            (Nacin::Siroko, true) => if self.op.krupno { Raspored::KrupnoDugo } else { Raspored::Dugo },
+            (Nacin::Siroko, false) => if self.op.krupno { Raspored::Krupno } else { Raspored::Siroko },
+            _ => Raspored::Klasik,
+        }
+    }
+    /// Kako platno popunjava ekran: uspravan raspored je uvek sirok, ma sta bilo izabrano.
+    pub fn nacin(&self) -> Nacin {
+        if self.uspravno > 0.0 { Nacin::Siroko } else { self.op.prikaz }
+    }
+    /// Koliko puta je tabla uvecana u odnosu na platno: toliko finije treba pripremiti slike.
+    pub fn uvecanje(&self) -> f32 {
+        match self.raspored() {
+            Raspored::Klasik => 1.0,
+            Raspored::Siroko | Raspored::Dugo => 1.15,
+            _ => 1.3,
+        }
+    }
+    /// Dugmad pored table nemaju svrhu kad se igra daljinskim.
+    fn bez_dugmadi(&self) -> bool {
+        self.op.tv_rezim && !self.dodir
+    }
+    /// Sirina levog stupca u krupnom rasporedu.
+    fn levi_stubac(&self) -> f32 {
+        self.platno().0 - 704.0 - if self.bez_dugmadi() { 24.0 } else { 74.0 }
+    }
+    /// Uspravno: visina gornjeg reda, i da li dole ima mesta za televizor.
+    fn uspravne_mere(&self) -> (f32, bool) {
+        let ostaje = self.uspravno - 750.0;
+        if ostaje > 200.0 { (184.0, true) } else { (150.0 + ostaje.clamp(0.0, 30.0), false) }
+    }
+    /// Polje ispod dugmadi u uspravnom rasporedu: televizor, a dok se kuca tastatura.
+    fn uspravno_dole(&self) -> ploca::Polje {
+        let y = self.uspravne_mere().0 + 18.0 + 560.0;
+        (6.0, y, 588.0, self.uspravno - y - 8.0)
+    }
+    fn slozen_deo(&self, d: Deo) -> (f32, f32, f32) {
+        const BODOVI: ploca::Polje = (16.0, 122.0, 184.0, 116.0);
+        const SAT: ploca::Polje = (33.0, 418.0, 151.0, 160.0);
+        const VOD: ploca::Polje = (8.0, 242.0, 195.0, 172.0);
+        // deo `r` originala u sredinu polja, najvise `n` puta uvecan
+        let u = |r: ploca::Polje, (x, y, w, h): ploca::Polje, n: f32| {
+            let k = (w / r.2).min(h / r.3).min(n);
+            (k, x + (w - r.2 * k) / 2.0 - r.0 * k, y + (h - r.3 * k) / 2.0 - r.1 * k)
+        };
+        let kuca = self.trazi_tekst();
+        if self.raspored() == Raspored::Uspravno {
+            let (g, tv) = self.uspravne_mere();
+            return match d {
+                Deo::Glavni => (1.09, 300.0 - 481.0 * 1.09, g + 14.0 - 126.0 * 1.09),
+                Deo::Bodovi if tv => u(BODOVI, (170.0, 6.0, 236.0, g), 1.5),
+                Deo::Sat if tv => u(SAT, (414.0, 6.0, 178.0, g), 1.5),
+                Deo::Bodovi => u(BODOVI, (8.0, 6.0, 210.0, g), 1.5),
+                Deo::Sat => u(SAT, (224.0, 6.0, 170.0, g), 1.5),
+                // dok se kuca, tastatura stoji preko televizora
+                Deo::Voditelj if tv => u(VOD, self.uspravno_dole(), 2.6),
+                Deo::Voditelj => u(VOD, (400.0, 6.0, 192.0, g), 1.5),
+                Deo::Ikone => (1.0, 0.0, 0.0),
+            };
+        }
+        let l = self.levi_stubac();
+        let glavni = (1.285, l + 6.0 - 212.0 * 1.285, 5.0 - 126.0 * 1.285);
+        if self.raspored() == Raspored::KrupnoDugo {
+            return match d {
+                Deo::Glavni => glavni,
+                Deo::Bodovi => u(BODOVI, (10.0, 6.0, l * 0.56, 180.0), 1.6),
+                Deo::Sat => u(SAT, (l * 0.58, 6.0, l * 0.4, 180.0), 1.6),
+                Deo::Voditelj => u(VOD, (10.0, 196.0, l - 130.0, 396.0), 2.4),
+                Deo::Ikone => (1.0, 0.0, 0.0),
+            };
+        }
+        match d {
+            Deo::Glavni => glavni,
+            Deo::Bodovi if kuca => u(BODOVI, (6.0, 6.0, l * 0.52, 136.0), 1.6),
+            Deo::Sat if kuca => u(SAT, (l * 0.55, 6.0, l * 0.43, 136.0), 1.6),
+            Deo::Bodovi => u(BODOVI, (6.0, 6.0, l - 12.0, 158.0), 1.6),
+            Deo::Sat => u(SAT, (6.0, 168.0, l * 0.58, 166.0), 1.2),
+            Deo::Voditelj => u(VOD, (6.0, 338.0, l - 10.0, 256.0), 1.6),
+            Deo::Ikone => (1.0, 0.0, 0.0),
+        }
+    }
+    /// Naslov, polje za semafore i polje za sat igre u drustvu.
+    fn mesta_drustva(&self) -> (ploca::Polje, ploca::Polje, ploca::Polje) {
+        let (l, kuca) = (self.levi_stubac(), self.trazi_tekst());
+        match self.raspored() {
+            Raspored::Uspravno => {
+                let g = self.uspravne_mere().0;
+                ((8.0, 6.0, 400.0, 38.0), (8.0, 48.0, 400.0, g - 40.0), (414.0, 6.0, 180.0, g))
+            }
+            Raspored::KrupnoDugo if kuca => ((10.0, 6.0, l - 200.0, 38.0), (10.0, 48.0, l - 200.0, 140.0), (l - 182.0, 6.0, 176.0, 182.0)),
+            Raspored::KrupnoDugo => ((10.0, 6.0, l - 200.0, 60.0), (10.0, 200.0, l - 16.0, 390.0), (l - 182.0, 6.0, 176.0, 182.0)),
+            _ if kuca => ((0.0, 0.0, 0.0, 0.0), (6.0, 6.0, l - 146.0, 140.0), (l - 136.0, 6.0, 132.0, 140.0)),
+            _ => ((8.0, 8.0, l - 14.0, 46.0), (8.0, 62.0, l - 14.0, 340.0), (8.0, 410.0, l - 14.0, 184.0)),
+        }
+    }
+    /// Dokle na uspravnom platnu stize traka za unos: iznad sistemske tastature mora da se vidi bar dotle.
+    pub fn dno_table(&self) -> Option<f32> {
+        (self.uspravno > 0.0).then(|| self.uspravne_mere().0 + 14.0 + 464.0 * 1.09)
+    }
+    /// Slicica nivoa koji se igra, u slozenom rasporedu.
+    fn mesto_nivoa(&self) -> ploca::Polje {
+        let l = self.levi_stubac();
+        match self.raspored() {
+            Raspored::Uspravno if self.uspravne_mere().1 => (24.0, 40.0, 135.0, 120.0),
+            Raspored::Uspravno => (0.0, 0.0, 0.0, 0.0),
+            Raspored::KrupnoDugo => (l - 118.0, 330.0, 112.0, 99.6),
+            _ => (l * 0.6, 204.0, l * 0.38, l * 0.338),
+        }
+    }
     fn dugo(&self) -> bool {
         self.izduzeno && self.op.prikaz == Nacin::Siroko
     }
     /// Velicina zamisljenog platna: na izduzenom ekranu je siroki raspored jos siri.
     pub fn platno(&self) -> (f32, f32) {
-        if self.dugo() { (4000.0 / 3.0, 600.0) } else { self.op.prikaz.platno() }
+        if self.uspravno > 0.0 { (600.0, self.uspravno) } else if self.dugo() { (4000.0 / 3.0, 600.0) } else { self.op.prikaz.platno() }
     }
     /// Odnos strana ekrana: od 2:1 pa nadalje siroki prikaz dobija raspored za telefon.
     pub fn ekran(&mut self, w: i32, h: i32) {
         self.izduzeno = w as f32 >= h as f32 * 2.0;
+        let odnos = h as f32 / w.max(1) as f32;
+        // sistemska tastatura sme da smanji prozor, ali telefon time nije legao na stranu
+        let odnos = if self.uspravno > 0.0 && self.ekran_w == w && self.trazi_sistemski_unos() { odnos.max(1.11) } else { odnos };
+        self.ekran_w = w;
+        let moze = self.op.prikaz == Nacin::Siroko || self.dodir;
+        self.uspravno = if moze && odnos > 1.1 { (odnos * 600.0).clamp(760.0, 1400.0).round() } else { 0.0 };
         let (pw, ph) = self.platno();
-        self.prazno = if self.op.prikaz == Nacin::Razvuceno { 0.0 } else { ((w as f32 * ph / h.max(1) as f32 - pw) / 2.0).max(0.0) };
+        self.mini.postavi_krupno(self.raspored().slozen());
+        self.drustvo.krupno = self.raspored().slozen();
+        self.prazno = if self.nacin() == Nacin::Razvuceno { 0.0 } else { ((w as f32 * ph / h.max(1) as f32 - pw) / 2.0).max(0.0) };
     }
 
     // ------------------------------------------------------------ tastatura na ekranu
@@ -1421,11 +1669,11 @@ impl Igra {
     }
     /// Igra ceka unos preko nase ugradjene ekran-tastature (dodir ili TV daljinski bez sistemske tastature).
     pub fn trazi_tekst(&self) -> bool {
-        (self.dodir || self.daljinski && !self.op.sistemska_tastatura) && self.ceka_unos_teksta()
+        (self.dodir || self.daljinski) && !self.op.sistemska_tastatura && self.ceka_unos_teksta()
     }
     /// Igra u TV rezimu koristi ugradjenu Android TV sistemsku tastaturu.
     pub fn trazi_sistemski_unos(&self) -> bool {
-        self.daljinski && self.op.sistemska_tastatura && self.ceka_unos_teksta()
+        (self.dodir || self.daljinski) && self.op.sistemska_tastatura && self.ceka_unos_teksta()
     }
     /// Da li je aktivno tekstualno polje trenutno prazno (pa OK ponovo otvara sakrivenu Android TV tastaturu).
     pub fn unos_prazan(&self) -> bool {
@@ -1454,6 +1702,17 @@ impl Igra {
     }
     /// Dirke zauzimaju mesto televizora: levo od table, da se pitanje sve vreme vidi.
     fn mesto_tastature(&self) -> ploca::Polje {
+        match self.raspored() {
+            Raspored::Uspravno => {
+                // na kratkom ekranu dirke pokriju i dugmad
+                let p = self.uspravno_dole();
+                let h = p.3.max(238.0);
+                return (p.0, self.uspravno - 8.0 - h.min(400.0), p.2, h.min(400.0));
+            }
+            Raspored::KrupnoDugo => return (12.0, 200.0, self.levi_stubac() - 18.0, 386.0),
+            Raspored::Krupno => return (9.0, 156.0, self.levi_stubac() - 14.0, 432.0),
+            _ => {}
+        }
         match self.op.prikaz {
             Nacin::Siroko if self.izduzeno => (44.0, 172.0, 566.0, 404.0),
             Nacin::Siroko => (8.0 - self.prazno.min(60.0), 160.0, 398.0 + self.prazno.min(60.0), 250.0),
@@ -1485,7 +1744,7 @@ impl Igra {
         let (x, y, w, h) = self.mesto_tastature();
         ploca::prozorcic(o, (x - 3.0, y - 3.0, w + 6.0, h + 6.0));
         let redovi = self.dirke_redovi();
-        let kursor = self.daljinski.then(|| (self.tast_kursor.0.min(3), self.tast_kursor.1.min(redovi[self.tast_kursor.0.min(3)].len() - 1)));
+        let kursor = self.daljinski.then(|| self.tast_kursor.0.min(redovi.len() - 1)).map(|r| (r, self.tast_kursor.1.min(redovi[r].len() - 1)));
         for (r, red) in redovi.iter().enumerate() {
             for (k, ((a, b, c, d), t, s)) in red.iter().enumerate() {
                 let p = (a + 2.0, b + 2.5, c - 4.0, d - 5.0);
@@ -1507,11 +1766,16 @@ impl Igra {
     }
     /// Gornji levi ugao slicice dugmeta (34x34), u koordinatama svog dela.
     fn mesto_dugmeta(&self, d: Dugme) -> (f32, f32) {
-        Self::mesto(d, self.op.prikaz == Nacin::Siroko)
+        let i = RED_DUGMADI.iter().position(|x| *x == d);
+        match (self.raspored(), i) {
+            (Raspored::Uspravno, Some(i)) => (224.0 + 80.0 * i as f32, 594.0),
+            (r, Some(i)) if r.slozen() => (771.0, 140.0 + 65.0 * i as f32),
+            _ => Self::mesto(d, self.op.prikaz == Nacin::Siroko),
+        }
     }
     /// Gde se u trenutnom prikazu nalazi tacka originalnog rasporeda (koristi je i robot iz testova).
     pub fn na_ekranu(&self, x: f32, y: f32) -> (f32, f32) {
-        if self.op.prikaz != Nacin::Siroko {
+        if self.raspored() == Raspored::Klasik {
             return (x, y);
         }
         let d = [Dugme::Ponovo, Dugme::Kraj, Dugme::Abaut, Dugme::Nagrada, Dugme::Mini, Dugme::Drustvo, Dugme::Podesi].into_iter().find(|d| {
@@ -1519,7 +1783,7 @@ impl Igra {
             (a..a + 34.0).contains(&x) && (b..b + 34.0).contains(&y)
         });
         let (x, y) = d.map_or((x, y), |d| {
-            let (a, b) = (Self::mesto(d, false), Self::mesto(d, true));
+            let (a, b) = (Self::mesto(d, false), self.mesto_dugmeta(d));
             (x - a.0 + b.0, y - a.1 + b.1)
         });
         let (k, a, b) = self.deo(if x < 205.0 { Deo::Voditelj } else { Deo::Glavni });
@@ -1555,6 +1819,7 @@ impl Igra {
         }
         let v = self.u_delu(Deo::Voditelj, x, y);
         let siroko = self.op.prikaz == Nacin::Siroko;
+        let (slozen, uspravno) = (self.raspored().slozen(), self.uspravno > 0.0);
         [Dugme::Ponovo, Dugme::Kraj, Dugme::Abaut, Dugme::Nagrada, Dugme::Mini, Dugme::Drustvo, Dugme::Podesi, Dugme::Vodic, Dugme::Potvrdi]
             .into_iter()
             .find(|d| {
@@ -1562,12 +1827,15 @@ impl Igra {
                 match d {
                     Dugme::Vodic => u(v, a - 1., b - 1., 16., 16.),
                     Dugme::Potvrdi => u(g, a - 2., b - 3., 38., 40.),
+                    _ if uspravno => u(g, a - 23., b - 6., 80., 50.),
+                    _ if slozen => u(g, a - 8., b - 15., 200., 65.),
                     // prstom se tesko pogadja mala ikona, pa polje ide do ivice ekrana i do suseda
                     _ if self.dodir && siroko => u(g, a - 6., b - 19., 200., 73.),
                     _ if self.dodir => u(g, a - 6., b - 14., 200., 62.),
                     _ => u(g, a - 1., b - 2., 37., 38.),
                 }
             })
+            .filter(|d| !(slozen && self.bez_dugmadi() && RED_DUGMADI.contains(d)))
             .filter(|d| match d {
                 // na ekranu za vise igraca su samo izlaz, nova partija i podesavanja
                 Dugme::Mini | Dugme::Drustvo if self.kat.remake => false,
@@ -1591,7 +1859,7 @@ impl Igra {
         self.podesava = da;
         self.podesi = Default::default();
         if da && self.daljinski {
-            self.podesi.red = Some(0);
+            self.podesi.red = None;
         }
         self.tv_meni = None;
         self.prozor = None;
@@ -1633,6 +1901,7 @@ impl Igra {
     fn ishod_podesavanja(&mut self, p: Promena) {
         match p {
             Promena::Nista => return,
+            Promena::Kartica => return self.efekat(11),
             Promena::Zatvori => return self.podesavanja(false),
             // klizac glasa pusta kratak uzvik da se cuje nova jacina
             Promena::Red(4) => self.uzvik("DA", 1),
@@ -1751,6 +2020,8 @@ impl Igra {
         }
         if i == Ishod::Reseno {
             self.efekat(14);
+            self.konfete();
+            self.vibriraj(0.6, 250);
             let k = self.mini.uzvik();
             self.uzvik(&format!("R{k}"), 3);
         }
@@ -2001,7 +2272,8 @@ impl Igra {
         self.anim.is_none_or(|a| (0x65..0x74).contains(&a)) && !self.radi(T::Govor)
     }
     pub fn otpust(&mut self, x: f32, y: f32) {
-        self.podesi.pusti();
+        let p = self.podesi.pusti();
+        self.ishod_podesavanja(p);
         self.dirka = None;
         if self.izlazi || self.uvod > 0 {
             return;
@@ -2344,7 +2616,9 @@ impl Igra {
 
     /// Pomera i uvecava crteze od `od` do kraja na mesto koje taj deo ima u trenutnom rasporedu.
     fn smesti(&self, o: &mut [Crtez], d: Deo) {
-        let (k, a, b) = self.deo(d);
+        Self::skaliraj(o, self.deo(d));
+    }
+    fn skaliraj(o: &mut [Crtez], (k, a, b): (f32, f32, f32)) {
         for c in o {
             match c {
                 Crtez::Slika(_, x, y, w, h, _) => {
@@ -2354,7 +2628,7 @@ impl Igra {
                         (*w, *h) = (*w * k, *h * k);
                     }
                 }
-                Crtez::Boja(_, x, y, w, h) | Crtez::Snimak(x, y, w, h) | Crtez::Staklo(x, y, w, h, _) => (*x, *y, *w, *h) = (*x * k + a, *y * k + b, *w * k, *h * k),
+                Crtez::Boja(_, x, y, w, h) | Crtez::Snimak(x, y, w, h) | Crtez::Staklo(x, y, w, h, _) | Crtez::Duh(_, x, y, w, h, _) | Crtez::Veo(_, _, x, y, w, h) => (*x, *y, *w, *h) = (*x * k + a, *y * k + b, *w * k, *h * k),
                 Crtez::Tekst(_, x, y, v, _, _, w) => (*x, *y, *v, *w) = (*x * k + a, *y * k + b, *v * k, *w * k),
                 Crtez::Mrak(_) => {}
             }
@@ -2375,45 +2649,81 @@ impl Igra {
         if self.drustvo_otvoreno {
             return self.scena_drustva(siroko);
         }
-        let mut o = vec![slika(if self.dugo() { "UI_DUGO" } else if siroko { "UI_SIROKO" } else { "UI_IMGPOZADINA" }, 0., 0., sirina, visina)];
+        let slozen = self.raspored().slozen();
+        let mut o = if slozen { self.podloga() } else { vec![slika(if self.dugo() { "UI_DUGO" } else if siroko { "UI_SIROKO" } else { "UI_IMGPOZADINA" }, 0., 0., sirina, visina)] };
         let mut deo = |d: Deo, mut v: Vec<Crtez>| {
             self.smesti(&mut v, d);
             o.append(&mut v);
         };
 
-        let mut v = vec![slika("UI_IMGBRPODLOGA", 43., 165., 126., 50.)];
+        let mut v = vec![];
+        if slozen {
+            deli(&mut v, "KR_BODOVI", (16., 122., 184., 116.));
+            // natpis u originalu stoji pola na okviru, a pola na zelenoj podlozi, pa se pise ponovo
+            for (dx, dy, b) in [(-1.2, 0., [16, 70, 50]), (1.2, 0., [16, 70, 50]), (0., -1.2, [16, 70, 50]), (1., 1.8, [16, 70, 50]), (0., 0., [255, 255, 255])] {
+                v.push(Crtez::Tekst("BODOVI".into(), 54. + dx, 132. + dy, 20., b, Pismo::Strip, 100.));
+            }
+        }
+        v.push(slika("UI_IMGBRPODLOGA", 43., 165., 126., 50.));
         for (i, d) in [100, 10, 1].iter().enumerate() {
             let c = (self.prikaz / d % 10) as f32;
             v.push(Crtez::Slika("CIFRE".into(), 43. + 42. * i as f32, 165., 42., 50., [c / 10., 0., (c + 1.) / 10., 1.]));
         }
         deo(Deo::Bodovi, v);
-        if let Some(i) = self.ikona_nivoa() {
+        if let Some(i) = self.ikona_nivoa().filter(|_| self.raspored() != Raspored::Krupno || !self.trazi_tekst()) {
             let n = i as usize - 1;
             let x = if siroko { SIROKE_IKONE[n] / IKONA_K - 45. } else { [260., 351., 440., 530., 620.][n] };
-            deo(Deo::Ikone, vec![slika(&format!("UI_{}{i}", if siroko { "SIRINIVO" } else { "ICONIVO" }), x, 22., 90., 80.)]);
+            if slozen {
+                let (x, y, w, h) = self.mesto_nivoa();
+                if w > 0.0 {
+                    deo(Deo::Ikone, vec![slika(&format!("UI_SIRINIVO{i}"), x, y, w, h)]);
+                }
+            } else {
+                deo(Deo::Ikone, vec![slika(&format!("UI_{}{i}", if siroko { "SIRINIVO" } else { "ICONIVO" }), x, 22., 90., 80.)]);
+            }
         }
-        let mut v = vec![Crtez::Snimak(26., 260., 160., 128.)];
+        let mut v = vec![];
+        let pokriven = slozen && self.trazi_tekst();
+        if slozen && !pokriven {
+            deli(&mut v, "KR_VOD", (8., 242., 195., 172.));
+        }
+        v.push(Crtez::Snimak(26., 260., 160., 128.));
         if self.op.crt > 0 {
             v.push(Crtez::Staklo(26., 260., 160., 128., self.op.crt));
         }
         if self.dugme == Some(Dugme::Vodic) && self.pritisnuto == self.dugme {
             v.push(slika("UI_ICOSPIKOFF", 162., 396., 14., 14.));
         }
-        deo(Deo::Voditelj, v);
+        deo(Deo::Voditelj, if pokriven { vec![] } else { v });
         let sek = self.sekunde.max(0);
-        deo(Deo::Sat, vec![Crtez::Boja([0, 0, 0], 61., 479., 95., 36.), Crtez::Tekst(format!("{:02}:{:02}", sek / 60, sek % 60), 61., 480., 31., [255, 0, 0], Pismo::Cifre, 95.)]);
+        let mut v = vec![];
+        if slozen {
+            deli(&mut v, "KR_SAT", (33., 418., 151., 160.));
+        }
+        v.extend([Crtez::Boja([0, 0, 0], 61., 479., 95., 36.), Crtez::Tekst(format!("{:02}:{:02}", sek / 60, sek % 60), 61., 480., 31., [255, 0, 0], Pismo::Cifre, 95.)]);
+        deo(Deo::Sat, v);
 
         let mut v = vec![];
-        if !siroko {
+        if slozen {
+            senka(&mut v, "KR_OKVIR", (206., 122., 548., 418.));
+            v.push(slika("KR_UGAO", 594., 394., 160., 146.7));
+            v.push(slika("KR_OKVIR", 206., 122., 548., 418.));
+            v.push(slika("KR_TRAKA", 207., 541., 548., 45.));
+            v.push(slika("KR_D_POTVRDI", 221., 538., 56., 52.));
+        }
+        if !siroko && !slozen {
             v.push(slika("UI_IMGABDUGME", 726., 500., 57., 47.));
         }
-        for (d, ime) in [(Dugme::Mini, "UI_DUGMEMINI"), (Dugme::Podesi, "UI_DUGMEPRIKAZ")] {
+        if slozen {
+            self.crtaj_dugmad(&mut v);
+        }
+        for (d, ime) in [(Dugme::Mini, "UI_DUGMEMINI"), (Dugme::Podesi, "UI_DUGMEPRIKAZ")].into_iter().filter(|_| !slozen) {
             if d == Dugme::Podesi || !self.kat.remake {
                 let (x, y) = self.mesto_dugmeta(d);
                 v.push(slika(ime, x - 5., y - 6., 44., 46.));
             }
         }
-        if !self.kat.remake {
+        if !self.kat.remake && !slozen {
             let (x, y) = self.mesto_dugmeta(Dugme::Drustvo);
             v.push(slika("UI_DUGMEDRUSTVO", x - 4., y - 4., 42., 42.));
         }
@@ -2426,9 +2736,13 @@ impl Igra {
         } else if self.kom_sada() > 0 {
             // u sirokom prikazu bi natpis presao preko okvira, pa je malo uzi
             let k = if siroko { 0.93 } else { 1.0 };
-            v.push(Crtez::Slika(format!("KOMENT_K{:02}", self.kom_sada()), 491., 544., 200. * k, 40., CELA));
+            if slozen {
+                v.push(Crtez::Slika(format!("KOMENT_K{:02}", self.kom_sada()), 502., 546., 200., 35., CELA));
+            } else {
+                v.push(Crtez::Slika(format!("KOMENT_K{:02}", self.kom_sada()), 491., 544., 200. * k, 40., CELA));
+            }
         }
-        if let Some(d) = self.dugme {
+        if let Some(d) = self.dugme.filter(|d| !slozen || *d == Dugme::Potvrdi) {
             let b = 1 + (self.pritisnuto == Some(d)) as u8;
             let ime = match d {
                 Dugme::Ponovo => "PONOVO",
@@ -2448,11 +2762,22 @@ impl Igra {
                 v.push(slika(&format!("UI_ICO{ime}{b}"), x - e, y - e, 34. + 2. * e, 34. + 2. * e));
             }
         }
-        v.push(Crtez::Boja([255, 212, 254], 290., 550., 175., 22.));
+        if slozen {
+            v.push(Crtez::Boja([76, 22, 150], 280.5, 546.5, 203., 33.));
+            v.push(Crtez::Boja([255, 212, 254], 282., 548., 200., 30.));
+        } else {
+            v.push(Crtez::Boja([255, 212, 254], 290., 550., 175., 22.));
+        }
         let kursor = if self.unos_ukljucen && self.t % 1.0 < 0.55 { "|" } else { "" };
         let boja = if self.unos_ukljucen { [0, 0, 0] } else { [110, 100, 110] };
-        v.push(Crtez::Tekst(format!("{}{kursor}", self.unos), 290., 548., 17., boja, Pismo::Obicno, 0.));
+        if slozen {
+            let v0 = 24.0f32.min(24.0 * 190.0 / ploca::sirina(&self.unos, 24.0).max(1.0));
+            ploca::natpis(&mut v, &format!("{}{kursor}", self.unos), 287., 563. - v0 * 0.62, v0, boja);
+        } else {
+            v.push(Crtez::Tekst(format!("{}{kursor}", self.unos), 290., 548., 17., boja, Pismo::Obicno, 0.));
+        }
         self.crtaj_panel(&mut v);
+        self.veo(&mut v);
         if let Some(p) = self.prozor {
             v.push(slika(["OKRUZ_NAGRADA", "OKRUZ_MAILNAGR", "OKRUZ_ABAUT"][p as usize], PX, PY, 518., 390.));
             if p == Prozor::Rezultati {
@@ -2505,12 +2830,14 @@ impl Igra {
         if self.podesava {
             self.podesi.scena(&self.op, &mut v, PX, PY);
         }
+        self.iskoci(&mut v);
         deo(Deo::Glavni, v);
-        if siroko {
+        if siroko && !slozen {
             // u uglu slika glavnog prozora ostao je komad starog dugmeta: preko njega ide cista pozadina
             let (x, y, w, h) = (985. + if self.izduzeno { DUGO_X } else { 0. }, 488., 18., 36.);
             o.push(Crtez::Slika(if self.izduzeno { "UI_DUGO" } else { "UI_SIROKO" }.into(), x, y, w, h, [x / sirina, y / visina, (x + w) / sirina, (y + h) / visina]));
         }
+        self.cestice.scena(&mut o);
         if self.trazi_tekst() {
             self.crtaj_tastaturu(&mut o);
         }
@@ -2519,23 +2846,96 @@ impl Igra {
         }
         o
     }
+    /// Zelena podloga preko celog platna, isecena da se preliv ne razvuce.
+    fn podloga(&self) -> Vec<Crtez> {
+        let (w, h) = self.platno();
+        let d = if w > h { [0.0, 0.0, 1.0, (h / w * 1.6).min(1.0)] } else { [0.0, 0.0, 1.0, 1.0] };
+        let mut o = vec![Crtez::Slika("KR_POZ".into(), 0., 0., w, h, d)];
+        if self.uspravno > 0.0 && self.uspravne_mere().1 && self.nivo == 0 && !self.drustvo_otvoreno {
+            o.push(Crtez::Slika("KR_LOGO".into(), 0., 0., 180., 141., CELA));
+        }
+        o
+    }
+    fn crtaj_dugmad(&self, v: &mut Vec<Crtez>) {
+        if self.bez_dugmadi() {
+            return;
+        }
+        for d in RED_DUGMADI {
+            // slika, pomeraj od mesta dugmeta i velicina
+            let (ime, a, b, w, h) = match d {
+                Dugme::Kraj => ("KR_D_KRAJ", -6., -7., 48., 48.),
+                Dugme::Ponovo => ("KR_D_PONOVO", -5., -7., 50., 50.),
+                Dugme::Nagrada => ("KR_D_NAGRADA", -7., -9., 50., 54.),
+                Dugme::Abaut => ("KR_D_ABAUT", -10., -10., 60., 56.),
+                Dugme::Mini => ("UI_DUGMEMINI", -5., -6., 44., 46.),
+                Dugme::Podesi => ("UI_DUGMEPRIKAZ", -5., -6., 44., 46.),
+                _ => ("UI_DUGMEDRUSTVO", -4., -4., 42., 42.),
+            };
+            let ne = if self.drustvo_otvoreno { !matches!(d, Dugme::Kraj | Dugme::Podesi) && !(d == Dugme::Ponovo && self.drustvo.p.is_some()) } else { self.kat.remake && matches!(d, Dugme::Mini | Dugme::Drustvo) };
+            if ne {
+                continue;
+            }
+            // dugme ispod misa malo poraste, a pritisnuto se spusti
+            let k = if self.dugme != Some(d) { 1.0 } else if self.pritisnuto == Some(d) { 0.94 } else { 1.12 };
+            let (x, y) = self.mesto_dugmeta(d);
+            let mut s = |ime: &str, a: f32, b: f32, w: f32, h: f32| v.push(Crtez::Slika(ime.into(), x + 17. + (a - 17.) * k, y + 17. + (b - 17.) * k, w * k, h * k, CELA));
+            s(ime, a, b, w, h);
+            match d {
+                Dugme::Mini => s("UI_ICOMINI1", 0., 0., 34., 34.),
+                Dugme::Podesi => s("UI_ICOPRIKAZ1", 0., 0., 34., 34.),
+                _ => {}
+            }
+        }
+    }
+    /// Nova tabla se pojavi iz svetla, kao kad reditelj promeni kameru.
+    fn veo(&self, v: &mut Vec<Crtez>) {
+        let p = ((self.t_slike - self.novo_od.0) / 0.32) as f32;
+        if self.op.animacije && p < 1.0 {
+            v.push(Crtez::Veo([214, 255, 240], 0.75 * (1.0 - p) * (1.0 - p), PX, PY, 518., 390.));
+        }
+    }
+    /// Prozor preko table se isto otvori iz svetla, samo brze.
+    fn iskoci(&self, v: &mut Vec<Crtez>) {
+        let p = ((self.t_slike - self.novo_od.1) / 0.18) as f32;
+        if self.op.animacije && (0.0..1.0).contains(&p) {
+            v.push(Crtez::Veo([255, 255, 255], 0.6 * (1.0 - p), PX, PY, 518., 390.));
+        }
+    }
     fn scena_drustva(&self, siroko: bool) -> Vec<Crtez> {
-        let mut o = self.drustvo.levo(siroko, self.dugo());
-        let mut v = self.drustvo.panel(&self.mini.liste);
-        v.iter_mut().for_each(|c| c.pomeri(PX, PY));
-        if !siroko {
+        let slozen = self.raspored().slozen();
+        let mut o = if slozen {
+            let mut o = self.podloga();
+            let (naslov, mesta, sat) = self.mesta_drustva();
+            self.drustvo.semafori(&mut o, naslov, mesta, sat);
+            o
+        } else {
+            self.drustvo.levo(siroko, self.dugo())
+        };
+        let mut v = vec![];
+        if slozen {
+            senka(&mut v, "KR_OKVIR", (206., 122., 548., 418.));
+            v.push(Crtez::Slika("KR_TRAKA".into(), 207., 541., 548., 45., CELA));
+            self.crtaj_dugmad(&mut v);
+        }
+        let mut p = self.drustvo.panel(&self.mini.liste);
+        p.iter_mut().for_each(|c| c.pomeri(PX, PY));
+        v.append(&mut p);
+        if !siroko && !slozen {
             let (x, y) = self.mesto_dugmeta(Dugme::Podesi);
             v.push(Crtez::Slika("UI_DUGMEPRIKAZ".into(), x - 5., y - 6., 44., 46., CELA));
         }
-        if let Some((d, ime)) = self.dugme.and_then(|d| Some((d, match d { Dugme::Ponovo => "PONOVO", Dugme::Kraj => "KRAJ", Dugme::Podesi => "PRIKAZ", _ => return None }))) {
+        if let Some((d, ime)) = self.dugme.filter(|_| !slozen).and_then(|d| Some((d, match d { Dugme::Ponovo => "PONOVO", Dugme::Kraj => "KRAJ", Dugme::Podesi => "PRIKAZ", _ => return None }))) {
             let (x, y) = self.mesto_dugmeta(d);
             v.push(Crtez::Slika(format!("UI_ICO{ime}{}", 1 + (self.pritisnuto == Some(d)) as u8), x, y, 34., 34., CELA));
         }
+        self.veo(&mut v);
         if self.podesava {
             self.podesi.scena(&self.op, &mut v, PX, PY);
+            self.iskoci(&mut v);
         }
         self.smesti(&mut v, Deo::Glavni);
         o.append(&mut v);
+        self.cestice.scena(&mut o);
         if self.trazi_tekst() {
             self.crtaj_tastaturu(&mut o);
         }
@@ -2683,9 +3083,23 @@ impl Igra {
         }
         s
     }
+    /// Lista najboljih stoji preko table i prima klikove i tastere dok se ne zatvori.
+    pub fn lista_otvorena(&self) -> bool {
+        self.lista.is_some()
+    }
     pub fn sakriven_prozor(&self) -> bool {
         self.prozor.is_none()
     }
+}
+
+/// Meka senka ispod dela interfejsa isecenog iz originalne pozadine.
+fn senka(v: &mut Vec<Crtez>, ime: &str, (x, y, w, h): ploca::Polje) {
+    let r = 52.0 / 3.0;
+    v.push(Crtez::Slika(format!("{ime}S"), x - r, y - r, w + 2.0 * r, h + 2.0 * r, CELA));
+}
+fn deli(v: &mut Vec<Crtez>, ime: &str, p: ploca::Polje) {
+    senka(v, ime, p);
+    v.push(Crtez::Slika(ime.into(), p.0, p.1, p.2, p.3, CELA));
 }
 
 /// Koju zavrsnu rec voditelj kaze. Original je dvaput proveravao isti uslov, pa se K099

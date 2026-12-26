@@ -4,7 +4,7 @@
 use crate::igra::{Katalog, Taster};
 use crate::igraonica::{napravi, BROJ, OPISI};
 use crate::pitalice::{DaNe, Slozi, Upit};
-use crate::pravila::{Pitanje, Slucaj, PROVIDAN};
+use crate::pravila::{za_providan, Pitanje, Slucaj, PROVIDAN};
 use crate::zadatak::{Ishod, Zadatak};
 
 pub const IGRACA: usize = 5;
@@ -34,7 +34,18 @@ pub enum Javlja {
     StaniGovor,
     Tacno,
     Netacno,
-    Niz(i32),
+    /// kao Netacno, ali zato sto je vreme isteklo
+    Isteklo,
+    /// ostalo je jos ovoliko sekundi: 60, 30, 10 i 5
+    Ostalo(u8),
+    /// kradljivac je pogresio i gubi bodove
+    Kazna(i32),
+    /// kliker je spusten; bodovi i duzina najduzeg niza (0 ako ga nema)
+    Spusten(i32, usize),
+    /// krece providan kliker
+    Providan,
+    /// providan kliker je presao na sledece polje
+    Korak,
     Kraj,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,6 +61,8 @@ pub enum Faza {
     /// vidi se resen ili otkriven zadatak
     Ishod,
     Postavlja,
+    /// niko nije resio: providan kliker sam ide preko table do svog polja
+    Providan,
     Kraj,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +93,8 @@ pub struct Igrac {
     pub od_nizova: i32,
     pub tacnih: u32,
     pub ukradenih: u32,
+    /// bodovi izgubljeni zbog neuspelih kradja
+    pub kazna: i32,
 }
 /// Kvadratna tabla bilo koje velicine. Nizovi od 3, 4 i 5 vrede 3, 5 i 7, a svaki sledeci kliker jos 2.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -94,6 +109,12 @@ impl Mreza {
     }
     pub fn slobodnih(&self) -> usize {
         self.p.iter().filter(|b| **b == 0).count()
+    }
+    pub fn najduzi_niz(&self, x: usize, y: usize) -> usize {
+        let (n, b) = (self.n as i32, self.p[y * self.n + x]);
+        let ista = |x: i32, y: i32| (0..n).contains(&x) && (0..n).contains(&y) && self.p[(y * n + x) as usize] == b;
+        let krak = |dx: i32, dy: i32| (1..n).take_while(|k| ista(x as i32 + dx * k, y as i32 + dy * k)).count();
+        [(1, 0), (0, 1), (1, 1), (1, -1)].iter().map(|(a, b)| 1 + krak(*a, *b) + krak(-a, -b)).max().unwrap()
     }
     /// Stavlja kliker i vraca osvojene bodove i polja nizova koji su ih doneli.
     pub fn stavi(&mut self, x: usize, y: usize, boja: u8) -> (i32, Vec<usize>) {
@@ -123,21 +144,6 @@ impl Mreza {
             svetli.extend(niz);
         }
         (poeni, svetli)
-    }
-    /// Kao u kvizu: slobodno polje najblize tezistu svih klikera.
-    fn za_providan(&self, r: &mut Slucaj) -> Option<(usize, usize)> {
-        let n = self.n;
-        let sredina = (n as f32 - 1.0) / 2.0;
-        let (mut sx, mut sy, mut k) = (sredina, sredina, 1.0);
-        for i in (0..n * n).filter(|i| (1..PROVIDAN).contains(&self.p[*i])) {
-            (sx, sy, k) = (sx + (i % n) as f32, sy + (i / n) as f32, k + 1.0);
-        }
-        let (cx, cy) = ((sx / k).round() as i32, (sy / k).round() as i32);
-        let d = |i: usize| ((i % n) as i32 - cx).pow(2) + ((i / n) as i32 - cy).pow(2);
-        let naj = (0..n * n).filter(|i| self.p[*i] == 0).map(d).min()?;
-        let v: Vec<usize> = (0..n * n).filter(|i| self.p[*i] == 0 && d(*i) == naj).collect();
-        let i = v[r.br(v.len())];
-        Some((i % n, i / n))
     }
 }
 
@@ -169,6 +175,13 @@ pub struct Partija {
     red: Vec<(usize, u8)>,
     pub poslednji_niz: Vec<usize>,
     pub poslednji: Option<(usize, usize)>,
+    /// ko pokusa da ukrade klikere i pogresi gubi bodove: prvi 1, sledeci 2 i tako dalje
+    pub kazna: bool,
+    /// put providnog klikera, od cilja ka pocetku, i vreme do sledeceg koraka
+    put: Vec<(usize, usize)>,
+    do_koraka: f32,
+    /// gde je providan kliker dok putuje
+    pub providan: Option<(usize, usize)>,
     pub javlja: Vec<Javlja>,
     r: Slucaj,
 }
@@ -226,6 +239,10 @@ impl Partija {
             red: vec![],
             poslednji_niz: vec![],
             poslednji: None,
+            kazna: false,
+            put: vec![],
+            do_koraka: 0.0,
+            providan: None,
             javlja: vec![],
             r,
         }
@@ -233,7 +250,7 @@ impl Partija {
     fn izvuci(koliko: usize, r: &mut Slucaj, kat: &Katalog, pitanja: &[Pitanje]) -> Vec<Zadato> {
         let mut obicna: Vec<&Pitanje> = pitanja.iter().filter(|p| p.nivo == 1 || p.nivo == 4).collect();
         let mut peta: Vec<&Pitanje> = pitanja.iter().filter(|p| p.nivo == 5).collect();
-        let mut mini: Vec<usize> = (kat.mini_od..BROJ).collect();
+        let mut mini: Vec<usize> = kat.mini.clone();
         let mut tvrdnje = kat.bumbam.clone();
         r.promesaj(&mut obicna);
         r.promesaj(&mut peta);
@@ -347,12 +364,18 @@ impl Partija {
             }
             (Faza::Zadatak, Poruka::Odustani) => {
                 self.zadatak.iter_mut().for_each(|z| z.istek());
-                self.promasaj();
+                self.promasaj(false);
             }
             (Faza::Nudi, Poruka::Pokusaj) => self.kreni(),
             (Faza::Nudi, Poruka::Preskoci) => self.sledeci_pokusaj(),
             (Faza::Ishod, Poruka::Dalje) => self.postavljanje(),
             (Faza::Postavlja, Poruka::Stavi(x, y)) => return self.stavi(*x, *y),
+            (Faza::Providan, Poruka::Dalje) => {
+                // bez cekanja: odmah na cilj
+                while self.faza == Faza::Providan {
+                    self.korak_providnog();
+                }
+            }
             _ => return false,
         }
         true
@@ -375,11 +398,27 @@ impl Partija {
                     self.cita -= dt;
                     return;
                 }
+                let pre = self.ostalo;
                 self.ostalo -= dt;
                 if self.ostalo <= 0.0 {
                     self.ostalo = 0.0;
                     self.zadatak.iter_mut().for_each(|z| z.istek());
-                    self.promasaj();
+                    return self.promasaj(true);
+                }
+                for s in [60u8, 30, 10, 5] {
+                    // najava na samom pocetku zadatka ne bi imala smisla
+                    if pre > s as f32 && self.ostalo <= s as f32 && self.ukupno >= s as f32 * 1.4 {
+                        self.javlja.push(Javlja::Ostalo(s));
+                    }
+                }
+                if self.ostalo < 9.5 && pre.ceil() != self.ostalo.ceil() {
+                    self.javlja.push(Javlja::Zvuk(7));
+                }
+            }
+            Faza::Providan => {
+                self.do_koraka -= dt;
+                if self.do_koraka <= 0.0 {
+                    self.korak_providnog();
                 }
             }
             // posle resenja neke table jos dovrsavaju svoj pokret
@@ -433,7 +472,7 @@ impl Partija {
         self.pokupi();
         match i {
             Ishod::Reseno => self.pogodak(),
-            Ishod::Propalo => self.promasaj(),
+            Ishod::Propalo => self.promasaj(false),
             _ => {}
         }
     }
@@ -467,9 +506,16 @@ impl Partija {
         self.polja[self.polje].resio = Some(self.igra);
         self.faza = Faza::Ishod;
     }
-    fn promasaj(&mut self) {
+    fn promasaj(&mut self, isteklo: bool) {
         self.javlja.push(Javlja::StaniGovor);
-        self.javlja.push(Javlja::Netacno);
+        self.javlja.push(if isteklo { Javlja::Isteklo } else { Javlja::Netacno });
+        // ko je od "da ili ne" bar nesto pogodio, nije ostao praznih ruku i ne placa
+        if self.rizik() > 0 && self.uzeo == (0, 0) {
+            let k = self.rizik();
+            self.igraci[self.igra].bodovi -= k;
+            self.igraci[self.igra].kazna += k;
+            self.javlja.push(Javlja::Kazna(k));
+        }
         if self.deljiv() {
             let (k, b) = std::mem::take(&mut self.uzeo);
             self.dodeli(k, b);
@@ -482,6 +528,10 @@ impl Partija {
     /// Ima li jos necega za sledeceg igraca.
     fn ostaje(&self) -> bool {
         self.ulog > 0 && self.zadatak.as_ref().and_then(|z| z.delovi()).is_none_or(|(odg, svih)| odg.len() < svih)
+    }
+    /// Koliko bodova gubi igrac koji sada pokusava ili odlucuje, ako pogresi.
+    pub fn rizik(&self) -> i32 {
+        if self.kazna && self.igra != self.na_redu { self.pokusaj as i32 } else { 0 }
     }
     fn sledeci_pokusaj(&mut self) {
         self.igra = (self.igra + 1) % self.igraci.len();
@@ -501,15 +551,35 @@ impl Partija {
         self.poslednji_niz.clear();
         self.poslednji = None;
         if self.red.is_empty() {
-            if let Some((x, y)) = self.mreza.za_providan(&mut self.r) {
-                self.mreza.stavi(x, y, PROVIDAN);
-                self.poslednji = Some((x, y));
-                self.javlja.push(Javlja::Zvuk(12));
-            }
-            return self.sledeci_potez();
+            self.igra = self.na_redu;
+            // u igri za jednog klikeri svih boja su njegovi
+            let krivac = (!self.sam()).then(|| self.igraci[self.na_redu].boja);
+            let Some((x, y)) = za_providan(self.mreza.n, &self.mreza.p, krivac, &mut self.r) else { return self.sledeci_potez() };
+            // kao u kvizu: krece iz gornjeg levog polja, prvo udesno pa nadole
+            self.put = (0..=x).map(|a| (a, 0)).chain((1..=y).map(|b| (x, b))).collect();
+            self.put.reverse();
+            (self.providan, self.do_koraka) = (None, 1.1);
+            self.faza = Faza::Providan;
+            return self.javlja.push(Javlja::Providan);
         }
         self.faza = Faza::Postavlja;
         self.igra = self.red[0].0;
+    }
+    /// Pomera providan kliker za jedno polje; na cilju ga spusta, pa jos malo stoji da se vidi.
+    fn korak_providnog(&mut self) {
+        if let Some(p) = self.put.pop() {
+            self.providan = Some(p);
+            self.javlja.push(Javlja::Korak);
+            let ukupno = p.0 + p.1 + self.put.len() + 1;
+            self.do_koraka = (4.0 / ukupno as f32).min(0.55);
+        } else if let Some((x, y)) = self.providan.take() {
+            self.mreza.stavi(x, y, PROVIDAN);
+            self.poslednji = Some((x, y));
+            self.javlja.push(Javlja::Spusten(0, 0));
+            self.do_koraka = 1.4;
+        } else {
+            self.sledeci_potez();
+        }
     }
     fn stavi(&mut self, x: usize, y: usize) -> bool {
         let n = self.mreza.n;
@@ -522,7 +592,7 @@ impl Partija {
         self.igraci[ko].od_nizova += b;
         self.poslednji = Some((x, y));
         self.poslednji_niz = if b > 0 { niz } else { vec![] };
-        self.javlja.push(if b > 0 { Javlja::Niz(b) } else { Javlja::Zvuk(2) });
+        self.javlja.push(Javlja::Spusten(b, if b > 0 { self.mreza.najduzi_niz(x, y) } else { 0 }));
         match self.red.first() {
             Some((ko, _)) => self.igra = *ko,
             None => self.sledeci_potez(),
@@ -630,9 +700,41 @@ mod testovi {
         p.primi(2, &Poruka::Odustani);
         assert_eq!((p.faza, p.igra), (Faza::Ishod, 0));
         p.primi(0, &Poruka::Dalje);
-        // niko nije resio: providan kliker, pa na red dolazi drugi igrac
+        // niko nije resio: providan kliker krece preko table, pa na red dolazi drugi igrac
+        assert_eq!(p.faza, Faza::Providan);
+        vreme(&mut p, 8.0);
         assert_eq!(p.mreza.p.iter().filter(|b| **b == PROVIDAN).count(), 1);
         assert_eq!((p.faza, p.igra), (Faza::Izbor, 1));
+    }
+    #[test]
+    fn neuspela_kradja_kosta_sve_vise() {
+        for kazna in [false, true] {
+            let mut p = sa_mini(4, 0);
+            p.kazna = kazna;
+            assert_eq!(p.rizik(), 0);
+            p.primi(0, &Poruka::Odustani);
+            assert_eq!(p.rizik(), kazna as i32);
+            p.primi(1, &Poruka::Pokusaj);
+            p.primi(1, &Poruka::Odustani);
+            // ko preskoci ne gubi nista i ne poskupljuje pokusaj sledecem
+            p.primi(2, &Poruka::Preskoci);
+            assert_eq!(p.rizik(), 2 * kazna as i32);
+            p.primi(3, &Poruka::Pokusaj);
+            vreme(&mut p, 80.0);
+            assert_eq!(p.faza, Faza::Ishod);
+            let b: Vec<i32> = p.igraci.iter().map(|i| i.bodovi).collect();
+            assert_eq!(b, if kazna { [0, -1, 0, -2] } else { [0; 4] });
+            assert_eq!(p.javlja.iter().filter(|j| matches!(j, Javlja::Kazna(_))).count(), 2 * kazna as usize);
+        }
+    }
+    #[test]
+    fn poslednje_sekunde_se_javljaju() {
+        let mut p = sa_mini(2, 0); // 150 sekundi
+        p.javlja.clear();
+        vreme(&mut p, 149.5);
+        let o: Vec<u8> = p.javlja.iter().filter_map(|j| if let Javlja::Ostalo(s) = j { Some(*s) } else { None }).collect();
+        assert_eq!(o, [60, 30, 10, 5]);
+        assert_eq!(p.javlja.iter().filter(|j| **j == Javlja::Zvuk(7)).count(), 9);
     }
     #[test]
     fn ko_ne_odluci_na_vreme_preskace() {
@@ -714,6 +816,7 @@ mod testovi {
                         9..12 => Poruka::Taster([Taster::Levo, Taster::Desno, Taster::Potvrda, Taster::Slovo('a')][r.br(4)]),
                         _ => Poruka::Vreme(900),
                     },
+                    Faza::Providan => if r.br(3) == 0 { Poruka::Dalje } else { Poruka::Vreme(300) },
                     Faza::Kraj => unreachable!(),
                 };
                 let ko = p.igra;

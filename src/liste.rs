@@ -18,6 +18,8 @@ pub struct Liste {
     /// poslednja ekipa u igri za vise igraca (ime i boja) i broj zadataka po igracu
     pub drustvo: Vec<(String, u8)>,
     pub duzina: usize,
+    /// neuspela kradja kosta bodove
+    pub kazna: bool,
 }
 impl Liste {
     pub fn lista(&self, kljuc: &str) -> &[Upis] {
@@ -58,6 +60,10 @@ impl Liste {
                 o.duzina = n.trim().parse().unwrap_or(5);
                 continue;
             }
+            if r.trim() == "kazna 1" {
+                o.kazna = true;
+                continue;
+            }
             let mut d = r.splitn(4, ' ');
             if let (Some(k), Some(Ok(rezultat)), Some(Ok(dan))) = (d.next(), d.next().map(str::parse), d.next().map(str::parse)) {
                 let l = o.v.entry(k.into()).or_default();
@@ -73,6 +79,9 @@ impl Liste {
         self.drustvo.iter().for_each(|(ime, b)| s += &format!("igrac {b} {ime}\n"));
         if self.duzina > 0 {
             s += &format!("duzina {}\n", self.duzina);
+        }
+        if self.kazna {
+            s += "kazna 1\n";
         }
         for (k, l) in &self.v {
             l.iter().for_each(|u| s += &format!("{k} {} {} {}\n", u.rezultat, u.dan, u.ime));
@@ -107,6 +116,7 @@ mod testovi {
         assert_eq!(r, [31, 31, 33, 34, 35, 36, 37, 38, 39, 40]);
         assert_eq!((l.mesto("a", 40, true), l.mesto("a", 31, true), l.mesto("b", 5, false)), (None, Some(2), Some(0)));
         l.poslednje = "Žika".into();
+        l.kazna = true;
         assert_eq!(Liste::citaj(&l.pisi()), l);
         assert_eq!(Liste::citaj("x\na b c\nz 5 6\n").lista("z")[0], Upis { ime: "".into(), rezultat: 5, dan: 6 });
     }

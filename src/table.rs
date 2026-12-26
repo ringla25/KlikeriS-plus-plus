@@ -893,7 +893,7 @@ impl Zadatak for Rec {
     fn scena(&self, o: &mut Vec<Crtez>, m: &Mesto) {
         m.slika(o, "TABLA_Z", PUNO);
         m.tekst(o, "Složi reč od svih slova", (20.0, 12.0, 485.0, 30.0), 25.0, LJUB);
-        m.tekst(o, &format!("Pomoć: {}", self.rec().1), (20.0, 54.0, 485.0, 34.0), 27.0, CRV);
+        m.tekst(o, &format!("Trag: {}", self.rec().1), (20.0, 54.0, 485.0, 34.0), 27.0, CRV);
         let n = self.slova.len();
         let puna = self.unos.len() == n;
         for i in 0..n {
@@ -1070,7 +1070,7 @@ impl Zadatak for Pogodi {
         for i in 0..ZIVOTA {
             m.slika(o, if i < self.zivota { "KLIK_R" } else { "RUPA" }, (150.0 + 32.0 * i as f32, 10.0, 28.0, 28.0));
         }
-        m.tekst(o, &format!("Pomoć: {}", self.rec().1), (20.0, 44.0, 485.0, 30.0), 24.0, CRV);
+        m.tekst(o, &format!("Trag: {}", self.rec().1), (20.0, 44.0, 485.0, 30.0), 24.0, CRV);
         let s = &self.rec().0;
         let w = (480.0 / s.len() as f32).min(48.0);
         for (i, t) in s.iter().enumerate() {

@@ -1,74 +1,113 @@
-kliker|igračka od stakla
-violina|gudački instrument
-kišobran|štiti od pljuska
-planeta|kruži oko zvezde
-leptir|bio je gusenica
-harmonika|instrument sa mehom
-piramida|egipatska građevina
-kornjača|nosi kuću na leđima
-jabuka|voće iz bajke o Snežani
-pčelinjak|mesto gde nastaje med
-televizor|kutija sa slikom i tonom
-biblioteka|kuća puna knjiga
-kalendar|broji dane
-semafor|menja boje na raskrsnici
-padobran|usporava pad
-čarobnjak|vadi zeca iz šešira
-kompas|pokazuje sever
-lavirint|u njemu se lako izgubi
-mikroskop|uvećava sitno
-paprika|od nje se pravi ajvar
-olovka|piše i briše se
-sladoled|leti se topi
-putovanje|od polaska do dolaska
-učitelj|radi u školi
-zagonetka|pitanje za mozganje
-delfin|pametni morski sisar
-kaktus|pustinjska biljka
-vetrenjača|melje na vetar
-svetionik|vodi brodove noću
-rukavica|greje prste
-bicikl|vozilo na dva točka
-gitara|ima šest žica
-kruška|voće u obliku sijalice
-lubenica|velika, zelena i crvena
-mravinjak|dom vrednih insekata
-naočare|pomažu vidu
-orkestar|sluša dirigenta
-pozorište|kuća predstava
-raketa|leti u svemir
-stolica|na njoj se sedi
-tramvaj|gradsko vozilo na šinama
-veverica|skuplja lešnike
-zmajevi|leteća bića iz bajki
-šahovnica|ima 64 polja
-škorpija|ima otrovan rep
-ćuprija|starinski most
-fotelja|udobna stolica
-januar|prvi mesec
-grožđe|od njega se pravi vino
-kajsija|narandžasto letnje voće
-košarka|igra se pod obručima
-mesečina|noćna svetlost
-ogledalo|pokazuje tvoj lik
-pastrmka|riba brzih reka
-rečnik|knjiga puna reči
-sunčanica|opasnost na plaži
-termometar|meri temperaturu
-vodopad|reka preko stene
-zemljotres|podrhtavanje tla
-brodolom|nesreća na moru
-detektiv|traži krivca
-elektrana|proizvodi struju
-magnet|privlači gvožđe
-pešačenje|kretanje na nogama
-sijalica|svetli na struju
-tastatura|po njoj se kuca
-uspavanka|pesma za laku noć
-vatrogasac|gasi požar
-doručak|prvi obrok
-cirkus|predstava pod šatorom
-maslačak|cvet koji se duva
-jedrenjak|brod koji pokreće vetar
-kamila|životinja sa grbom
-bubanj|udara se palicama
+kliker|gubi se zbog jedne rupe
+violina|četiri žice i mnogo strpljenja
+kišobran|najčešće ga neko zaboravi
+planeta|ime joj znači lutalica
+leptir|kratak život posle dugog sna
+harmonika|diše, a nije živa
+piramida|trougao sa kog god kraja
+kornjača|pobednica jedne slavne trke
+jabuka|kriva je i za greh i za gravitaciju
+pčelinjak|grad sa jednom kraljicom
+televizor|okupljao je celu ulicu
+biblioteka|mesto gde se najviše ćuti
+kalendar|svake godine je drugačiji, a isti
+semafor|tri boje, a priča samo jedna
+padobran|bolje da se otvori
+čarobnjak|štap mu ne služi za hod
+kompas|uvek pokazuje isto, ma gde bio
+lavirint|Tezeju je pomogao konac
+mikroskop|od njega se ništa ne sakrije
+paprika|u septembru miriše cela ulica
+olovka|što više radi, to je kraća
+sladoled|mora se požuriti sa njim
+putovanje|počinje pakovanjem
+učitelj|poznaje te od prvog slova
+zagonetka|upravo rešavaš jednu
+delfin|živi u vodi, a nije riba
+kaktus|kome cveta, taj ima sreće
+vetrenjača|Don Kihot ju je pogrešno shvatio
+svetionik|najusamljenije radno mesto
+rukavica|bačena je izazov
+bicikl|stoji samo dok ide
+gitara|bez nje nema logorske vatre
+kruška|pada pod svoje drvo
+lubenica|kucka se pre kupovine
+mravinjak|gužva u kojoj svako zna posao
+naočare|traže se dok su na glavi
+orkestar|najvažniji u njemu ne svira ništa
+pozorište|sve je u njemu laž, a svi tapšu
+raketa|poslednjih deset sekundi je važno
+stolica|noge ima, a ne hoda
+tramvaj|nikad ne skreće sa svog puta
+veverica|zaboravi gde je sakrila, pa nikne šuma
+zmajevi|čuvaju blago ili vise na kanapu
+šahovnica|bojno polje bez kapi krvi
+škorpija|ima je i na nebu, između vage i strelca
+ćuprija|spaja ono što voda deli
+fotelja|deda u njoj uvek zadrema
+januar|nosi ime boga sa dva lica
+grožđe|lisici je bilo kiselo
+kajsija|sa njom se prave knedle i rakija
+košarka|izmišljena je zbog duge zime
+mesečina|pozajmljeno svetlo
+ogledalo|sve ponavlja, ali naopako
+pastrmka|ume da ide protiv struje
+rečnik|u njemu je sve po redu, a nema priče
+sunčanica|zbog nje se nosi šešir
+termometar|nekad je u njemu bila živa
+vodopad|kraj mirne plovidbe
+zemljotres|pas ga oseti pre tebe
+brodolom|tako je počela priča o Robinzonu
+detektiv|zanima ga gde si bio sinoć
+elektrana|bez nje bi grad utonuo u mrak
+magnet|isti se odbijaju
+pešačenje|najstariji način prevoza
+sijalica|pojavi se iznad glave kad ti sine
+tastatura|slova na njoj nisu po azbuci
+uspavanka|dobra je ako je niko ne čuje do kraja
+vatrogasac|ide tamo odakle svi beže
+doručak|sam ga pojedi, kaže poslovica
+cirkus|grad u kome kuće stižu kamionima
+maslačak|jedan dah i ode na sve strane
+jedrenjak|kad je tišina, on stoji
+kamila|rezervoar nosi na leđima
+bubanj|što ga više tuku, to je glasniji
+senka|najduža je uveče, a u podne je skoro nema
+odjek|uvek ima poslednju reč
+tišina|nestane čim je pomeneš
+budžet|uvek je manji od želja
+džezva|najmanji lonac, a budi celu kuću
+đevrek|najbolji deo mu je rupa
+njihalo|ide tamo-amo, a stigne na vreme
+ljuljaška|visoko, a nikud
+ljubičica|skromna, a svi je nađu po mirisu
+dimnjak|puši, a zdrav je
+prašina|vidi se tek kad je osvetli sunce
+sidro|baca se kad treba, a diže kad ne treba
+klackalica|sam na njoj nemaš šta da radiš
+puzavica|ide uz zid, a nema noge
+čačkalica|stub najmanje kule na svetu
+lepeza|otvara se kad zagusti
+pečurka|svaka se može jesti, neka samo jednom
+sapun|što je čistiji posao, to ga je manje
+stepenice|idu i gore i dole, a stoje u mestu
+štikla|podiže, ali i boli
+tunel|na kraju ima svetla
+rezervoar|sipaš, a on uvek traži još
+vrabac|bolje on u ruci nego golub na grani
+zvonik|najglasniji u selu, a niko se ne ljuti
+žirafa|prva sazna kakvo je vreme gore
+žmurke|igra u kojoj brojanje znači da nestaneš
+šibica|jedna glava, jedan posao
+češalj|ima zube, a ne grize
+igla|jedno oko, a ne vidi
+ključ|mali, a cela kuća ga sluša
+marka|ide na put zalepljena u uglu
+pustinja|od nje bi moglo mnogo peščanika
+razglednica|stigne kući posle tebe
+ribolov|najviše je u pričama o njemu
+rođendan|uvek isti dan, a uvek drugi broj
+saksija|dom koji staje na prozor
+trešnja|dolazi na kraju torte
+vešalica|igra na papiru ili rame za kaput
+zavesa|kad se spusti, svi ustanu

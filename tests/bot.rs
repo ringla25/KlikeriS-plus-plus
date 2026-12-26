@@ -13,14 +13,11 @@ fn ima_sliku(i: &str) {
 }
 fn ima_zvuk(z: &str) {
     static T: std::sync::OnceLock<std::collections::HashMap<String, f64>> = std::sync::OnceLock::new();
-    // nova pitanja u javnom izdanju nemaju glas, samo slova
-    let bez_glasa = !podaci().ima("img") && {
+    // nova pitanja nemaju glas, samo slova: u igri je jedino originalni voditelj
+    let bez_glasa = {
         let s = z.replace("N3_A", "N3_");
         (z.contains("_P") || z.starts_with("N3_A")) && ![s.clone(), format!("{s}_0"), format!("{s}_1")].iter().any(|i| podaci().sa_originala(i))
     };
-    // ovo je dodato posle snimanja glasa
-    const NEMA: [(&str, std::ops::RangeInclusive<u32>); 6] = [("N1_P04", 22..=25), ("N4_P04", 14..=18), ("N1_P03", 23..=24), ("N1_P08", 22..=24), ("N4_P03", 19..=20), ("N4_P08", 15..=17)];
-    let bez_glasa = bez_glasa || z.rsplit_once('_').is_some_and(|(k, b)| NEMA.iter().any(|(n, r)| *n == k && b.parse().is_ok_and(|b: u32| r.contains(&b))));
     assert!(bez_glasa || T.get_or_init(|| podaci().trajanja()).contains_key(z), "nema zvuka {z}");
 }
 fn nova(ist: Istorija, seme: u64) -> Igra {
@@ -102,6 +99,9 @@ impl Robot {
         }
         if !g.sakriven_prozor() {
             return self.klik(g, 230.0, 145.0); // zatvori rezultate
+        }
+        if g.lista_otvorena() {
+            return g.taster(Taster::Izlaz);
         }
         if g.unos_ukljucen {
             if self.r.br(100) >= self.znanje.max(60) {
@@ -343,8 +343,8 @@ fn mini_igra_zaustavlja_glavnu() {
         assert_eq!((g.sekunde, g.anim, g.t), (sek, anim, t));
         // prva ikona, pa jedan potez na kuli: leva -> srednja
         b.klik(&mut g, 222. + 73., 139. + 85.);
-        assert_eq!(g.mini.igra, Some(g.kat.mini_od));
-        if g.kat.mini_od > 0 {
+        assert_eq!(g.mini.igra, g.kat.mini.first().copied());
+        if g.kat.mini[0] > 0 {
             continue; // potezi ispod su za kulu, a nje nema bez licnog paketa
         }
         b.klik(&mut g, 222. + 34. + 0.72 * 100., 139. + 58. + 0.72 * 220.);
@@ -363,27 +363,33 @@ fn podesavanja_rade_u_svakom_prikazu() {
     let mut g = nova(Istorija::default(), 4);
     let mut b = Robot::new(4, 100);
     g.pocni(false);
-    let red = |r: usize| 139. + 66. + 24.6 * (r as f32 + 0.5);
+    // otvori karticu u kojoj je red, pa klikni u njegovo polje
+    let red = |g: &mut Igra, b: &mut Robot, x: f32, r: usize| {
+        let (k, y) = klikeri::opcije::mesto_reda(&g.op, r).unwrap();
+        let (a, c) = klikeri::opcije::sredina_kartice(k);
+        b.klik(g, 222. + a, 139. + c);
+        b.klik(g, 222. + x, 139. + y);
+    };
     for ocekivano in [Nacin::Razvuceno, Nacin::Siroko, Nacin::Original] {
         b.klik(&mut g, 770.0, 410.0);
         assert!(g.podesava);
         let t = g.t;
         g.napred(100.0);
         assert_eq!(g.t, t);
-        b.klik(&mut g, 222. + 380., red(0));
+        red(&mut g, &mut b, 380., 0);
         assert_eq!(g.op.prikaz, ocekivano);
         assert_eq!(Nacin::iz(g.op.prikaz.ime()), Some(g.op.prikaz));
         // klizac muzike do kraja i do nule
         for (x, j) in [(460., 10), (302., 0)] {
-            b.klik(&mut g, 222. + x, red(6));
+            red(&mut g, &mut b, x, 6);
             assert_eq!(g.op.jacine[2], j);
         }
         let pre = g.op.grafika;
-        b.klik(&mut g, 222. + 380., red(3));
+        red(&mut g, &mut b, 380., 3);
         let koliko = g.kat.grafika + 1;
         assert_eq!(g.op.grafika, (pre.min(koliko - 1) + 1) % koliko);
         let pre = g.op.preskoci;
-        b.klik(&mut g, 222. + 380., red(7));
+        red(&mut g, &mut b, 380., 7);
         assert_ne!(g.op.preskoci, pre);
         // dugme za rezultate zatvara podesavanja i otvara svoj prozor
         b.klik(&mut g, 770.0, 320.0);
@@ -392,9 +398,9 @@ fn podesavanja_rade_u_svakom_prikazu() {
         assert!(g.sakriven_prozor());
     }
     b.klik(&mut g, 770.0, 410.0);
-    b.klik(&mut g, 222. + 100., 139. + 330.);
-    assert_eq!(g.op, klikeri::opcije::Opcije::za(g.op.grafika_do, if podaci().remake { 0 } else { 4 }));
-    b.klik(&mut g, 222. + 434., 139. + 330.);
+    b.klik(&mut g, 222. + 100., 139. + 332.);
+    assert_eq!(g.op, klikeri::opcije::Opcije { krupno: false, ..klikeri::opcije::Opcije::za(g.op.grafika_do, if podaci().remake { 0 } else { 4 }) });
+    b.klik(&mut g, 222. + 428., 139. + 332.);
     assert!(!g.podesava);
     for i in &b.slike {
         ima_sliku(i);
@@ -648,6 +654,7 @@ fn drustvo(igraca: usize, duzina: usize, prikaz: Nacin, seme: u64) -> Igra {
     assert!(g.drustvo_otvoreno, "dugme ne otvara igru");
     g.drustvo.igraci = (0..igraca).map(|i| (["Ana", "Bane", "Žika Šarenica", "", "Đorđe"][i].to_string(), i as u8 + 1)).collect();
     g.drustvo.duzina = duzina;
+    g.drustvo.kazna = seme % 2 == 0;
     let p = |x: f32, y: f32| (222.0 + x, 139.0 + y);
     let (x, y) = p(390.0, 197.0);
     b.klik(&mut g, x, y);
@@ -789,7 +796,7 @@ fn drustvo_scene() {
             let p = g.drustvo.p.as_mut().unwrap();
             let (faza, ko) = (p.faza, p.igra);
             let m = match faza {
-                Faza::Redosled | Faza::Najava | Faza::Ishod => Poruka::Dalje,
+                Faza::Redosled | Faza::Najava | Faza::Ishod | Faza::Providan => Poruka::Dalje,
                 Faza::Izbor => Poruka::Polje((0..p.polja.len()).filter(|i| !p.polja[*i].otvoreno).nth(0).unwrap()),
                 Faza::Nudi => if r.br(3) > 0 { Poruka::Pokusaj } else { Poruka::Preskoci },
                 Faza::Postavlja => {
@@ -848,7 +855,9 @@ fn olaksice_ne_menjaju_kviz() {
                 assert!(!g.pauza);
             }
             assert_eq!(pre.0, g.opis());
-            assert_eq!(pre.1.len(), g.scena().len());
+            // prelazi i konfete teku i u pauzi, a sve ostalo mora da stoji
+            let bez_ukrasa = |s: &[Crtez]| s.iter().filter(|c| !matches!(c, Crtez::Veo(..) | Crtez::Duh(..))).count();
+            assert_eq!(bez_ukrasa(&pre.1), bez_ukrasa(&g.scena()));
         }
         if g.panel == Panel::Izbor && g.dozvoljen_izbor {
             for t in [Taster::Desno, Taster::Dole, Taster::Potvrda] {
@@ -956,6 +965,132 @@ fn telefon_za_pregled() {
     g.taster(Taster::Dole);
     dodaj(&g, "imena");
     g.taster(Taster::Izlaz);
+    std::fs::write(std::env::var("KLIKERI_SCENE").expect("KLIKERI_SCENE=fajl"), o).unwrap();
+}
+
+/// Dzojstikom se upravlja kao daljinskim, a mis i tastatura vracaju obicno upravljanje; nista ne nestaje iz menija.
+#[test]
+fn dzojstik_ne_sklanja_igre() {
+    let mut g = nova(Istorija::default(), 3);
+    let igara = g.kat.mini.len();
+    g.pocni(false);
+    g.postavi_dzojstik(true);
+    assert!(g.daljinski && !g.op.tv_rezim && g.kat.mini.len() == igara);
+    while g.panel != Panel::Izbor || !g.dozvoljen_izbor {
+        g.napred(0.2);
+    }
+    g.taster(Taster::Potvrda);
+    while !g.unos_ukljucen {
+        g.napred(0.2);
+    }
+    assert!(g.trazi_tekst(), "dzojstikom se kuca na nasoj tastaturi");
+    g.taster(Taster::Izlaz);
+    assert!(g.tv_meni_otvoren());
+    g.taster(Taster::Izlaz);
+    let odgovor = g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_string();
+    g.postavi_dzojstik(false);
+    assert!(!g.trazi_tekst());
+    odgovor.chars().for_each(|c| g.taster(if c == ' ' { Taster::Razmak } else { Taster::Slovo(c) }));
+    g.postavi_dzojstik(true);
+    g.dogadjaji.clear();
+    g.taster(Taster::Desno);
+    g.postavi_dzojstik(false);
+    g.taster(Taster::Potvrda);
+    assert!(!g.unos_ukljucen);
+}
+/// Telefon se okrece i usred igre: u svakom polozaju sve staje na platno, a dugmad i dirke se pogadjaju.
+#[test]
+fn krupan_i_uspravan_raspored() {
+    for (w, h) in [(1080, 2400), (1080, 1920), (1600, 2560), (2400, 1080), (1920, 1080), (1280, 800)] {
+        let mut g = nova(Istorija::default(), 9);
+        (g.dodir, g.op.prikaz, g.op.krupno) = (true, Nacin::Siroko, true);
+        g.ekran(w, h);
+        assert_eq!(g.raspored() == klikeri::igra::Raspored::Uspravno, h > w);
+        g.pocni(false);
+        while g.panel != Panel::Izbor || !g.dozvoljen_izbor {
+            g.napred(0.2);
+        }
+        let mut b = Robot::new(9, 100);
+        b.klik(&mut g, 773.0, 412.0);
+        assert!(g.podesava, "{w}x{h}: dugme za podesavanja");
+        g.podesavanja(false);
+        b.klik(&mut g, 300.0, 220.0);
+        while !g.unos_ukljucen {
+            g.napred(0.2);
+        }
+        let (pw, ph) = g.platno();
+        for t in "1234567890QWERTZUIOPŠĐASDFGHJKLČĆŽYXCVBNM".chars().map(Taster::Slovo).chain([Taster::Brisi, Taster::Razmak]) {
+            let (x, y) = g.mesto_dirke(t).unwrap_or_else(|| panic!("{w}x{h}: nema dirke {t:?}"));
+            assert!((0.0..pw).contains(&x) && (0.0..ph).contains(&y), "{w}x{h} {t:?} {x} {y}");
+        }
+        for c in g.scena() {
+            if let Crtez::Tekst(t, x, y, v, ..) = &c {
+                assert!(*x >= -1.0 && *x < pw && *y >= -3.0 && y + v * 0.8 <= ph + 1.0, "{w}x{h}: {t} van platna {c:?}");
+            }
+            if let Crtez::Slika(i, ..) = &c {
+                ima_sliku(i);
+            }
+        }
+    }
+}
+
+/// Krupan i uspravan raspored: KLIKERI_EKRAN=SxV[tv]
+#[test]
+#[ignore]
+fn krupno_za_pregled() {
+    use std::fmt::Write;
+    let e = std::env::var("KLIKERI_EKRAN").unwrap_or("1920x1080tv".into());
+    let tv = e.ends_with("tv");
+    let (w, h) = e.trim_end_matches("tv").split_once('x').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap();
+    let novi = || {
+        let mut g = nova(Istorija::default(), 5);
+        (g.dodir, g.op.prikaz, g.op.krupno) = (!tv, Nacin::Siroko, true);
+        if tv {
+            g.postavi_tv();
+        }
+        g.ekran(w, h);
+        g.pocni(false);
+        g
+    };
+    let mut o = String::new();
+    let mut dodaj = |g: &Igra, k: &str| {
+        writeln!(o, "# {k} krupno {:?}", g.platno()).unwrap();
+        g.scena().iter().for_each(|c| writeln!(o, "{c:?}").unwrap());
+    };
+    let mut ima = HashSet::new();
+    let (mut g, mut b) = (novi(), Robot::new(5, 100));
+    while g.nivo != 6 {
+        g.napred(0.2);
+        if g.t > 20.0 && ima.insert(format!("{}-{:?}-{}", g.nivo, g.panel, g.unos_ukljucen)) {
+            dodaj(&g, &format!("{}-{:?}-{}", g.nivo, g.panel, g.unos_ukljucen));
+        }
+        b.igraj(&mut g);
+    }
+    let mut g = novi();
+    g.podesavanja(true);
+    (0..4).for_each(|i| {
+        g.napred(0.5);
+        dodaj(&g, &format!("podesi{i}"));
+        g.taster(Taster::Desno);
+    });
+    g.podesavanja(false);
+    g.mini_prozor(true);
+    g.napred(0.5);
+    dodaj(&g, "mini");
+    for i in [0, 14, 20, 24, 28, 30, 31, 32, 33, 34, 35, 36] {
+        if let Some(i) = g.mini.igrive.get(i).copied() {
+            g.mini.pregled(i);
+            g.napred(0.3);
+            dodaj(&g, &format!("igra{i}"));
+        }
+    }
+    g.mini_prozor(false);
+    g.drustvo_prozor(true);
+    g.drustvo.igraci = (0..5).map(|i| (["Žika", "Đorđe", "Milica", "Ćira", "Pera"][i].into(), i as u8 + 1)).collect();
+    dodaj(&g, "ulaz");
+    g.taster(Taster::Dole);
+    g.taster(Taster::Potvrda);
+    dodaj(&g, "imena");
     std::fs::write(std::env::var("KLIKERI_SCENE").expect("KLIKERI_SCENE=fajl"), o).unwrap();
 }
 
@@ -1152,7 +1287,7 @@ fn tv_daljinski_ceo_kviz() {
     let mut b = Robot::new(42, 100);
     g.op.prikaz = Nacin::Siroko;
     g.op.preskoci = true;
-    g.postavi_daljinski(true);
+    g.postavi_tv();
     g.ekran(1920, 1080);
     g.pocni(true);
     assert!(g.u_uvodu());
@@ -1290,7 +1425,7 @@ fn tv_daljinski_mini_igre() {
     let mut g = nova(Istorija::default(), 13);
     let mut b = Robot::new(13, 100);
     g.op.prikaz = Nacin::Siroko;
-    g.postavi_daljinski(true);
+    g.postavi_tv();
     g.ekran(1920, 1080);
     g.pocni(false);
     // otvori Mini igre preko TV menija (Nastavi=0, Drustvo=1, Mini=2)
@@ -1303,7 +1438,7 @@ fn tv_daljinski_mini_igre() {
 
     // prosetaj kroz vise strana menija i proveri otvaranje, poteze i TV meni (Izlaz) u svakom tipu mini igre
     // (ukljucujuci Krugovi, Sah, Parovi, Ponovi, Kombinacija, Broj, Rec, Pogodi, Razlike, Sudoku, Ukrstenica, Mine, Slika)
-    let ukupno = klikeri::igraonica::BROJ - g.kat.mini_od;
+    let ukupno = g.kat.mini.len();
     let mut otvorenih = 0;
     for korak in 0..ukupno {
         if korak > 0 {
@@ -1364,7 +1499,7 @@ fn tv_daljinski_drustvo() {
     let mut g = nova(Istorija::default(), 21);
     let mut b = Robot::new(21, 100);
     g.op.prikaz = Nacin::Siroko;
-    g.postavi_daljinski(true);
+    g.postavi_tv();
     g.ekran(1920, 1080);
     g.pocni(false);
 
@@ -1464,7 +1599,7 @@ fn tv_sistemska_tastatura_i_raspored() {
     let mut b = Robot::new(55, 100);
     g.op.prikaz = Nacin::Siroko;
     g.op.preskoci = true;
-    g.postavi_daljinski(true);
+    g.postavi_tv();
     g.ekran(1920, 1080);
     g.pocni(false);
 
@@ -1475,7 +1610,7 @@ fn tv_sistemska_tastatura_i_raspored() {
         }
     }
 
-    // otvori Podesavanja preko TV menija i ukljuci sistemsku Android TV tastaturu (poslednji red = Gore sa 0)
+    // otvori Podesavanja preko TV menija i ukljuci sistemsku Android TV tastaturu (kartica Igra, red Tastatura)
     g.taster(Taster::Izlaz);
     let koraka_podesi = if podaci().remake { 1 } else { 3 };
     for _ in 0..koraka_podesi {
@@ -1483,11 +1618,12 @@ fn tv_sistemska_tastatura_i_raspored() {
     }
     g.taster(Taster::Potvrda);
     assert!(g.podesava && !g.op.sistemska_tastatura);
-    g.taster(Taster::Gore); // red 10: Tastatura na TV
+    g.taster(Taster::Levo); // kartica Igra
+    (0..4).for_each(|_| g.taster(Taster::Dole)); // red Tastatura
     g.taster(Taster::Potvrda);
     assert!(g.op.sistemska_tastatura);
     let sc_pod = g.scena();
-    assert!(sc_pod.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Android TV")));
+    assert!(sc_pod.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Android")));
     b.vidi(&mut g);
     g.taster(Taster::Izlaz);
     assert!(!g.podesava);
@@ -1550,10 +1686,62 @@ fn tv_sistemska_tastatura_i_raspored() {
 
     // vrati opciju na Ugradjenu tastaturu i proveri da se ona ponovo aktivira
     g.podesavanja(true);
-    g.taster(Taster::Gore);
+    g.taster(Taster::Levo);
+    (0..4).for_each(|_| g.taster(Taster::Dole));
     g.taster(Taster::Potvrda);
     assert!(!g.op.sistemska_tastatura);
     let sc_ugr = g.scena();
-    assert!(sc_ugr.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Ugrađena")));
+    assert!(sc_ugr.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Ugrađena u igru")));
     g.taster(Taster::Izlaz);
+}
+
+/// Voditelj iz originalnog kviza vodi i igru u drustvu: najavljuje klikere, pita gde se stavljaju i javlja kraj vremena.
+#[test]
+fn voditelj_u_drustvu() {
+    use klikeri::partija::Faza;
+    if podaci().remake {
+        return;
+    }
+    let mut g = nova(Istorija::default(), 21);
+    g.pocni(false);
+    g.drustvo_prozor(true);
+    g.drustvo.igraci = vec![("Ana".into(), 1), ("Bane".into(), 2)];
+    g.drustvo.duzina = 6;
+    g.drustvo.kazna = true;
+    g.postavi_daljinski(true);
+    g.taster(Taster::Potvrda);
+    let (mut najave, mut efekti, mut nosi) = (HashSet::new(), HashSet::new(), 0);
+    let mut r = Slucaj::new(4);
+    for _ in 0..200_000 {
+        let Some(f) = g.drustvo.p.as_ref().map(|p| p.faza) else { break };
+        g.dogadjaji.clear();
+        match f {
+            Faza::Kraj => break,
+            Faza::Izbor => g.taster(Taster::Potvrda),
+            Faza::Zadatak if r.br(1500) == 0 => g.drustvo.p.as_mut().unwrap().za_probu_resi(),
+            Faza::Postavlja if r.br(4) == 0 => g.taster([Taster::Desno, Taster::Dole, Taster::Potvrda][r.br(3)]),
+            Faza::Redosled | Faza::Najava | Faza::Ishod | Faza::Nudi if r.br(20) == 0 => g.taster(Taster::Potvrda),
+            _ => {}
+        }
+        g.napred(0.1);
+        for d in &g.dogadjaji {
+            match d {
+                Dogadjaj::Najava(s) => {
+                    ima_zvuk(s);
+                    nosi += (s.starts_with("K019") || s.starts_with("K02") && s[..4] <= *"K023") as usize;
+                    najave.insert(s[..4].to_string());
+                }
+                Dogadjaj::Efekat(n) => _ = efekti.insert(*n),
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Kraj);
+    println!("{najave:?} {efekti:?} {nosi}");
+    for n in ["K044", "K045", "K061", "K025", "K027"] {
+        assert!(najave.contains(n), "voditelj nije rekao {n}: {najave:?}");
+    }
+    assert!(nosi >= 12, "najavljeno samo {nosi} polja");
+    // otkucaji, pomeranje krstica, spustanje i brojanje bodova
+    assert!([7, 3, 4, 2].iter().all(|n| efekti.contains(n)), "{efekti:?}");
 }

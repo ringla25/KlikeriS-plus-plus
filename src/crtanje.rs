@@ -1,6 +1,7 @@
 //! Pretvara scenu igre u teksture. Slike su sacuvane trostruko vece od originala i pri ucitavanju se
 //! svode tacno na velicinu ekrana, pa se crtaju piksel na piksel i ostaju ostre.
 use crate::sdl::*;
+use klikeri::boje::Boje;
 use klikeri::crt::Crt;
 use klikeri::igra::{Crtez, Nacin, Pismo};
 use klikeri::slova;
@@ -25,7 +26,14 @@ pub struct Platno {
     tex_ky: f32,
     /// pikseli na dnu ekrana rezervisani za sistemsku Android TV tastaturu
     dole: f32,
-    nacin: Nacin,
+    /// koliko su delovi rasporeda uvecani u odnosu na platno
+    uv: f32,
+    boje: Boje,
+    /// prazna ivica, u delovima ekrana
+    rub: f32,
+    /// linije i tamne ivice preko cele slike
+    preko: Option<(u8, i32, i32, Option<Tekstura>, Option<Tekstura>)>,
+    dno: Option<f32>,
     /// velicina zamisljenog platna
     mere: (f32, f32),
     /// 0 original, 1 AI, 2 HD
@@ -132,28 +140,32 @@ fn smanji(s: &png::Slika, w: usize, h: usize) -> png::Slika {
     }
     png::Slika { w, h, px }
 }
-/// U sirokom rasporedu televizor sa panelom je 15% veci, pa mu i slike treba da budu ostrije.
-fn uvecanje(ime: &str, n: Nacin) -> f32 {
-    if n != Nacin::Siroko || ime.starts_with("UI_SIROKO") || ime.starts_with("UI_DUGO") || ime.starts_with("CIFRE") { 1.0 } else { 1.15 }
+/// U sirokom rasporedu televizor sa panelom je veci, pa mu i slike treba da budu ostrije: `u` kaze koliko.
+fn uvecanje(ime: &str, u: f32) -> f32 {
+    let i = |p: &str| ime.starts_with(p);
+    if i("UI_SIROKO") || i("UI_DUGO") || i("CIFRE") && u < 1.2 || i("KR_POZ") { 1.0 } else if i("KR_BODOVI") || i("KR_VOD") || i("KR_SAT") { u * 1.4 } else { u }
 }
 /// Nastavak "@4" u imenu trazi cetiri puta manju sliku, za sitan prikaz cilja.
-fn pripremi(iz: &Izvori, puno: &str, (kx, ky): (f32, f32), n: Nacin, g: u8) -> Option<Gotova> {
+fn pripremi(iz: &Izvori, boje: &Boje, puno: &str, (kx, ky): (f32, f32), uv: f32, g: u8) -> Option<Gotova> {
     let (ime, manje) = puno.split_once('@').map_or((puno, 1.0), |(i, m)| (i, m.parse().unwrap_or(1.0)));
     let pismo = ime.starts_with("FONT");
     // raspored je uvek isti, ma odakle slika dosla
     let (sw, sh) = iz.velicina(ime)?;
     let (mut s, staro) = iz.slika(ime, g, promeni_velicinu)?;
     // sto nije postojalo 2002. svodi se na tadasnju rezoluciju, da se ne razlikuje od ostalog; tekst ostaje citak
-    if g == 0 && !staro && !pismo && !["MINI_V", "MINI_D", "UI_PRESKOCI", "ST_"].iter().any(|p| ime.starts_with(p)) {
+    if g == 0 && !staro && !pismo && !["MINI_V", "MINI_D", "UI_PRESKOCI", "ST_", "KR_POZ", "KR_TRAKA"].iter().any(|p| ime.starts_with(p)) {
         s = smanji(&s, (s.w / 3).max(1), (s.h / 3).max(1));
     }
     // slova se crtaju u vise velicina, zato ostaju u punoj rezoluciji
-    let u = uvecanje(ime, n) / 3.0 / manje;
+    let u = uvecanje(ime, uv) / 3.0 / manje;
     let (fx, fy) = if pismo { (1.0, 1.0) } else { (kx * u, ky * u) };
     let (w, h) = (((sw as f32 * fx).round() as usize).max(1), ((sh as f32 * fy).round() as usize).max(1));
     let mut px = promeni_velicinu(&s, w, h);
     if g > 0 && staro && w > s.w {
         izostri(&mut px, w, h);
+    }
+    if !pismo {
+        boje.slika(&mut px);
     }
     Some((puno.into(), w, h, px))
 }
@@ -188,7 +200,11 @@ impl Platno {
             tex_kx: 0.0,
             tex_ky: 0.0,
             dole: 0.0,
-            nacin: Nacin::Original,
+            uv: 1.0,
+            boje: Boje::za(0, 0, 0, 0),
+            rub: 0.0,
+            preko: None,
+            dno: None,
             mere: (800.0, 600.0),
             grafika: 2,
             spica: false,
@@ -202,32 +218,46 @@ impl Platno {
             nov_kadar: false,
         }
     }
+    /// Filter i prazna ivica; sve slike se posle toga prave iznova, sa novim bojama.
+    pub fn izgled(&mut self, boje: Boje, rub: f32) {
+        if boje != self.boje || rub != self.rub {
+            (self.boje, self.rub) = (boje, rub);
+            self.tex_kx = 0.0;
+            self.staklo = None;
+        }
+    }
     /// Posle promene velicine prozora ili prikaza sve slike se prave iznova, tacno po meri.
-    pub fn prilagodi(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), g: u8) {
+    pub fn prilagodi(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), uv: f32, g: u8) {
         let (w, h) = e.velicina();
-        let (w, h) = (w as f32, h as f32);
-        let (npw, nph) = n.platno();
-        let k = (w / npw).min(h / nph);
-        let (tkx, tky) = if n == Nacin::Razvuceno { (w / npw, h / nph) } else { (k, k) };
-        if (tkx, tky, n, g) != (self.tex_kx, self.tex_ky, self.nacin, self.grafika) {
-            (self.tex_kx, self.tex_ky, self.nacin, self.grafika) = (tkx, tky, n, g);
+        let (w, h) = (w as f32 * (1.0 - 2.0 * self.rub), h as f32 * (1.0 - 2.0 * self.rub));
+        let k = (w / pw).min(h / ph);
+        let (tkx, tky) = if n == Nacin::Razvuceno { (w / pw, h / ph) } else { (k, k) };
+        if (tkx, tky, uv, g) != (self.tex_kx, self.tex_ky, self.uv, self.grafika) {
+            (self.tex_kx, self.tex_ky, self.uv, self.grafika) = (tkx, tky, uv, g);
             self.mere = (pw, ph);
             self.teksture.clear();
             self.okolina = None;
             self.pripremi_unapred();
         }
-        self.postavi_prikaz(e, n, (pw, ph), self.dole);
+        self.postavi_prikaz(e, n, (pw, ph), self.dno, self.dole);
     }
     /// Prilagodjava raspored prikaza (npr. iznad sistemske Android TV tastature) bez ponovnog ucitavanja tekstura.
-    pub fn postavi_prikaz(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), dole: f32) {
+    pub fn postavi_prikaz(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), dno: Option<f32>, dole: f32) {
         let (w, h) = e.velicina();
         let (w, h) = (w as f32, h as f32);
         let h_vrh = (h - dole).max(160.0);
-        let k = (w / pw).min(h_vrh / ph);
-        let (kx, ky) = if n == Nacin::Razvuceno { (w / pw, h_vrh / ph) } else { (k, k) };
+        let r = 1.0 - 2.0 * self.rub;
+        // na uspravnom ekranu tastatura pokrije dno, a slika se ne smanjuje nego se po potrebi podigne
+        let visina = if dno.is_some() { h } else { h_vrh };
+        let k = (w * r / pw).min(visina * r / ph);
+        let (kx, ky) = if n == Nacin::Razvuceno { (w * r / pw, visina * r / ph) } else { (k, k) };
         self.ox = ((w - pw * kx) / 2.0).round();
-        self.oy = ((h_vrh - ph * ky) / 2.0).round();
-        if (self.mere.0 > 1100.0) != (pw > 1100.0) {
+        self.oy = ((visina - ph * ky) / 2.0).round();
+        if let Some(d) = dno.filter(|_| dole > 1.0) {
+            self.oy = self.oy.min((h_vrh - d * ky - 6.0).round());
+        }
+        self.dno = dno;
+        if self.mere != (pw, ph) {
             self.okolina = None;
         }
         (self.kx, self.ky, self.mere, self.dole) = (kx, ky, (pw, ph), dole);
@@ -237,11 +267,12 @@ impl Platno {
         self.okvir(x, y, w, h)
     }
     fn pozadina(&self) -> &'static str {
-        if self.nacin != Nacin::Siroko { "UI_IMGPOZADINA" } else if self.mere.0 > 1100.0 { "UI_DUGO" } else { "UI_SIROKO" }
+        if self.uv > 1.2 { "KR_POZ" } else if self.uv == 1.0 { "UI_IMGPOZADINA" } else if self.mere.0 > 1100.0 { "UI_DUGO" } else { "UI_SIROKO" }
     }
     pub fn zaboravi(&mut self) {
         self.kx = 0.0;
         self.tex_kx = 0.0;
+        self.preko = None;
         self.ekran_v = None;
         self.staklo = None;
     }
@@ -252,17 +283,17 @@ impl Platno {
             .iz
             .spisak()
             .into_iter()
-            .filter(|ime| ["UI_", "OKRUZ_", "KOMENT_", "CIFRE", "FONT_", "ST_"].iter().any(|p| ime.starts_with(p)) && (ime == potrebna || !["UI_IMGPOZADINA", "UI_SIROKO", "UI_DUGO"].contains(&ime.as_str())))
+            .filter(|ime| ["UI_", "OKRUZ_", "KOMENT_", "CIFRE", "FONT_", "ST_", "KR_"].iter().any(|p| ime.starts_with(p)) && (ime == potrebna || !["UI_IMGPOZADINA", "UI_SIROKO", "UI_DUGO", "KR_POZ"].contains(&ime.as_str())))
             .map(|ime| (self.iz.velicina(&ime).map_or(0, |v| v.0 * v.1), ime))
             .collect();
         imena.sort();
         let red = std::sync::Arc::new(std::sync::Mutex::new(imena));
         let (salje, prima) = channel();
         for _ in 0..4 {
-            let (red, salje, iz, k, n, g) = (red.clone(), salje.clone(), self.iz.clone(), (self.tex_kx, self.tex_ky), self.nacin, self.grafika);
+            let (red, salje, iz, boje, k, n, g) = (red.clone(), salje.clone(), self.iz.clone(), self.boje, (self.tex_kx, self.tex_ky), self.uv, self.grafika);
             std::thread::spawn(move || loop {
                 let Some((_, ime)) = red.lock().unwrap().pop() else { break };
-                if let Some(g) = pripremi(&iz, &ime, k, n, g) {
+                if let Some(g) = pripremi(&iz, &boje, &ime, k, n, g) {
                     if salje.send(g).is_err() {
                         break; // velicina se u medjuvremenu opet promenila
                     }
@@ -279,7 +310,7 @@ impl Platno {
     }
     fn tekstura(&mut self, e: &Ekran, ime: &str) -> Option<&Tekstura> {
         if !self.teksture.contains_key(ime) {
-            let t = pripremi(&self.iz, ime, (self.tex_kx, self.tex_ky), self.nacin, self.grafika).and_then(|(_, w, h, px)| e.slika(w, h, &px));
+            let t = pripremi(&self.iz, &self.boje, ime, (self.tex_kx, self.tex_ky), self.uv, self.grafika).and_then(|(_, w, h, px)| e.slika(w, h, &px));
             if t.is_none() {
                 eprintln!("nema slike {ime}");
             }
@@ -337,13 +368,15 @@ impl Platno {
             }
         }
         let Some(k) = novi else { return };
+        let mut p = k.p.clone();
+        self.boje.kadar(&mut p, w, h);
         if self.ekran_v.as_ref().is_none_or(|t| (t.0.w, t.0.h) != (w, h)) {
             self.ekran_v = e.video(w, h).map(|t| (t, false));
         }
         if let Some((t, ima)) = &mut self.ekran_v {
-            e.kadar(t, &k.p);
+            e.kadar(t, &p);
             *ima = true;
-            (0..3).for_each(|c| self.sirov.0[c].clone_from(&k.p[c]));
+            self.sirov.0 = p;
             (self.sirov.1, self.sirov.2, self.nov_kadar) = (w, h, true);
         }
     }
@@ -361,6 +394,13 @@ impl Platno {
                     let (tkx, tky) = (self.tex_kx, self.tex_ky);
                     let Some(t) = self.tekstura(e, ime) else { continue };
                     let (tw, th) = (t.w as f32, t.h as f32);
+                    if ime == "KR_POZ" {
+                        // podloga novog rasporeda ide preko celog prozora, pa nema prazne ivice
+                        let (sw, sh) = e.velicina();
+                        let src = Okvir { x: 0.0, y: 0.0, w: tw, h: deo[3] * th };
+                        e.crtaj(self.teksture[ime].as_ref().unwrap(), Some(src), Okvir { x: 0.0, y: 0.0, w: sw as f32, h: sh as f32 });
+                        continue;
+                    }
                     let (w, h) = if *w < 0.0 { (tw / tkx, th / tky) } else { (*w, *h) };
                     let src = Okvir { x: deo[0] * tw, y: deo[1] * th, w: (deo[2] - deo[0]) * tw, h: (deo[3] - deo[1]) * th };
                     let gde = self.okvir(*x, *y, w, h);
@@ -368,8 +408,23 @@ impl Platno {
                         e.crtaj(self.teksture[ime].as_ref().unwrap(), Some(src), gde);
                     }
                 }
-                Crtez::Boja(b, x, y, w, h) => e.popuni([b[0], b[1], b[2], 255], self.okvir(*x, *y, *w, *h)),
-                Crtez::Tekst(s, x, y, v, b, sans, sirina) => self.tekst(e, s, *x, *y, *v, *b, match sans {
+                Crtez::Boja(b, x, y, w, h) => {
+                    let b = self.boje.boja(*b);
+                    e.popuni([b[0], b[1], b[2], 255], self.okvir(*x, *y, *w, *h));
+                }
+                Crtez::Veo(b, a, x, y, w, h) => {
+                    let b = self.boje.boja(*b);
+                    e.popuni([b[0], b[1], b[2], (a * 255.0) as u8], self.okvir(*x, *y, *w, *h));
+                }
+                Crtez::Duh(ime, x, y, w, h, a) => {
+                    let gde = self.okvir(*x, *y, *w, *h);
+                    if let Some(t) = self.tekstura(e, ime) {
+                        e.providnost(t, *a);
+                        e.crtaj(t, None, gde);
+                        e.providnost(t, 1.0);
+                    }
+                }
+                Crtez::Tekst(s, x, y, v, b, sans, sirina) => self.tekst(e, s, *x, *y, *v, self.boje.boja(*b), match sans {
                     Pismo::Cifre => &MONO,
                     Pismo::Obicno => &SANS,
                     Pismo::Ruka => &RUKA,
@@ -391,11 +446,47 @@ impl Platno {
                 }
             }
         }
+        self.crtaj_preko(e);
         if self.dole > 1.0 {
             let (w, h) = e.velicina();
             let h_vrh = (h as f32 - self.dole).max(0.0);
             e.popuni([14, 10, 24, 255], Okvir { x: 0.0, y: h_vrh, w: w as f32, h: h as f32 - h_vrh });
             e.popuni([90, 62, 140, 255], Okvir { x: 0.0, y: h_vrh, w: w as f32, h: 2.0 });
+        }
+    }
+    /// 0 nista, 1 linije ekrana, 2 zatamnjene ivice, 3 oboje.
+    pub fn postavi_preko(&mut self, e: &Ekran, vrsta: u8) {
+        let (w, h) = e.velicina();
+        if self.preko.as_ref().map_or((0, w, h), |p| (p.0, p.1, p.2)) == (vrsta, w, h) {
+            return;
+        }
+        self.preko = (vrsta > 0).then(|| {
+            // red linija svakih oko 4/1080 visine; prelaz je mek, pa nema mustre
+            let linije = (vrsta & 1 > 0).then(|| {
+                let korak = (h as f32 / 270.0).max(3.0);
+                let px: Vec<u8> = (0..h).flat_map(|y| [0, 0, 0, (52.0 * (0.5 - 0.5 * (y as f32 / korak * std::f32::consts::TAU).cos())) as u8]).collect();
+                e.slika(1, h as usize, &px)
+            });
+            let ivice = (vrsta & 2 > 0).then(|| {
+                let n = 96;
+                let px: Vec<u8> = (0..n * n)
+                    .flat_map(|i| {
+                        let c = |v: usize| (v as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+                        let (x, y) = (c(i % n), c(i / n));
+                        let d = ((x * x + y * y).sqrt() - 0.75).max(0.0) / 0.66;
+                        [0, 0, 0, (165.0 * (d * d * (3.0 - 2.0 * d)).min(1.0)) as u8]
+                    })
+                    .collect();
+                e.slika(n, n, &px)
+            });
+            (vrsta, w, h, linije.flatten(), ivice.flatten())
+        });
+    }
+    fn crtaj_preko(&self, e: &Ekran) {
+        if let Some((_, w, h, a, b)) = &self.preko {
+            for t in [a, b].into_iter().flatten() {
+                e.crtaj(t, None, Okvir { x: 0.0, y: 0.0, w: *w as f32, h: *h as f32 });
+            }
         }
     }
     fn staklo(&mut self, e: &Ekran, gde: Okvir, spica: bool, j: u8) {
@@ -447,7 +538,7 @@ impl Platno {
     /// Sirok ekran: sa strana se nastavlja zamagljena i zatamnjena pozadina igre, kao odsjaj.
     fn crtaj_okolinu(&mut self, e: &Ekran, igra: bool) {
         let (w, h) = e.velicina();
-        if !igra || self.ox < 1.0 && self.oy < 1.0 {
+        if !igra || self.uv > 1.2 || self.ox < 1.0 && self.oy < 1.0 {
             return;
         }
         if self.okolina.is_none() {
@@ -468,7 +559,7 @@ impl Platno {
                             n += 1.0;
                         }
                     }
-                    px.extend(z.map(|v| (v / n * 0.42) as u8));
+                    px.extend(self.boje.boja(z.map(|v| (v / n) as u8)).map(|v| (v as f32 * 0.42) as u8));
                     px.push(255);
                 }
             }
