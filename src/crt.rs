@@ -287,7 +287,7 @@ impl Crt {
         let mala = &mala;
         // linija je bar tri piksela, inace bi se umesto pruga videle mrlje
         let linija = (h as f32 / 240.0).max(3.0 * zrno as f32);
-        let linija_u_izvoru = sh as f32 / (h as f32 / linija).round();
+        let linija_u_izvoru = sh as f32 / (h as f32 / linija).round().max(1.0);
         let uzmi = |x: f32, y: f32| -> [f32; 3] {
             let (x, y) = (x.clamp(0.0, sw as f32 - 1.001), y.clamp(0.0, sh as f32 - 1.001));
             let (a, b) = (x as usize, y as usize);
@@ -368,7 +368,7 @@ impl Crt {
                                 trag[c] = s;
                                 // jaka svetla se meko zasite umesto da se odseku
                                 let s = if s > 0.8 { 0.8 + 0.2 * (1.0 - (-(s - 0.8) * 5.0).exp()) } else { s };
-                                izlaz[c] = u_bajt[(s * 4095.0) as usize];
+                                izlaz[c] = u_bajt[(s * 4095.0).clamp(0.0, 4095.0) as usize];
                             }
                         }
                     }

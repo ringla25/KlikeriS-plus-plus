@@ -23,6 +23,7 @@ pub struct Parovi {
     prvi: Option<usize>,
     /// dve razlicite, jos malo se vide
     zatvori: Option<(usize, usize, f32)>,
+    kursor: Option<usize>,
     potezi: u32,
     zvuk: u8,
 }
@@ -34,7 +35,7 @@ impl Parovi {
         let n = if zadatak { 6 } else { 12 };
         let mut k: Vec<usize> = (0..2 * n).map(|i| sl[i / 2]).collect();
         r.promesaj(&mut k);
-        Parovi { otvoren: vec![false; 2 * n], k, prvi: None, zatvori: None, potezi: 0, zvuk: 0 }
+        Parovi { otvoren: vec![false; 2 * n], k, prvi: None, zatvori: None, kursor: None, potezi: 0, zvuk: 0 }
     }
     fn polje(&self, i: usize) -> Polje {
         let n = self.k.len();
@@ -72,6 +73,30 @@ impl Zadatak for Parovi {
     fn moze(&self, x: f32, y: f32) -> bool {
         self.nadji(x, y).is_some()
     }
+    fn taster(&mut self, t: Taster) -> Ishod {
+        if self.zatvori.is_some() || self.reseno() {
+            return Ishod::Nista;
+        }
+        let n = self.k.len();
+        let kol = if n > 12 { 6 } else { 4 };
+        let red = n / kol;
+        let k = self.kursor.unwrap_or_else(|| (0..n).find(|i| !self.otvoren[*i]).unwrap_or(0));
+        let (x, y) = (k % kol, k / kol);
+        match t {
+            Taster::Levo => self.kursor = Some(y * kol + (x + kol - 1) % kol),
+            Taster::Desno => self.kursor = Some(y * kol + (x + 1) % kol),
+            Taster::Gore => self.kursor = Some(((y + red - 1) % red) * kol + x),
+            Taster::Dole => self.kursor = Some(((y + 1) % red) * kol + x),
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some(k);
+                let p = self.polje(k);
+                return self.klik(p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.zvuk = 0;
+        Ishod::Izbor
+    }
     fn napred(&mut self, dt: f32) -> Ishod {
         if let Some((a, b, t)) = &mut self.zatvori {
             *t -= dt;
@@ -105,6 +130,9 @@ impl Zadatak for Parovi {
             let p = self.polje(i);
             let ime = if self.otvoren[i] { format!("PAR_{:02}", k + 1) } else { "KARTA".into() };
             m.slika(o, &ime, p);
+            if self.kursor == Some(i) {
+                m.okvir(o, [255, 200, 0], p, 3.0);
+            }
         }
     }
 }
@@ -118,9 +146,11 @@ pub struct Ponovi {
     duzina: usize,
     cilj: usize,
     unet: usize,
+    najduzi: u32,
     /// vreme od pocetka prikazivanja; None dok igrac ponavlja
     prikaz: Option<f32>,
     svetli: Option<(usize, f32)>,
+    kursor: Option<usize>,
     kraj: Option<bool>,
     zadatak: bool,
     zvuk: u8,
@@ -131,7 +161,7 @@ impl Ponovi {
         let mut r = Slucaj::new(seme);
         let niz = (0..40).map(|_| r.br(6)).collect();
         let duzina = if zadatak { 4 + r.br(3) } else { 3 };
-        Ponovi { niz, r, duzina, cilj: if zadatak { duzina } else { 40 }, unet: 0, prikaz: Some(-0.7), svetli: None, kraj: None, zadatak, zvuk: 0 }
+        Ponovi { niz, r, duzina, cilj: if zadatak { duzina } else { 40 }, unet: 0, najduzi: 0, prikaz: Some(-0.7), svetli: None, kursor: None, kraj: None, zadatak, zvuk: 0 }
     }
     fn polje(i: usize) -> Polje {
         (98.0 + 116.0 * (i % 3) as f32, 58.0 + 114.0 * (i / 3) as f32, 98.0, 98.0)
@@ -150,6 +180,7 @@ impl Ponovi {
         self.zvuk = zvuk::TON + i as u8;
         self.unet += 1;
         if self.unet == self.duzina {
+            self.najduzi = self.duzina as u32;
             if self.duzina == self.cilj {
                 self.kraj = Some(true);
                 return Ishod::Reseno;
@@ -168,10 +199,24 @@ impl Zadatak for Ponovi {
         self.nadji(x, y).is_some()
     }
     fn taster(&mut self, t: Taster) -> Ishod {
-        match t {
-            Taster::Slovo(c @ '1'..='6') if self.prikaz.is_none() && self.kraj.is_none() => self.unesi(c as usize - '1' as usize),
-            _ => Ishod::Nista,
+        if self.prikaz.is_some() || self.kraj.is_some() {
+            return Ishod::Nista;
         }
+        let k = self.kursor.unwrap_or(0);
+        let (x, y) = (k % 3, k / 3);
+        match t {
+            Taster::Slovo(c @ '1'..='6') => return self.unesi(c as usize - '1' as usize),
+            Taster::Levo => self.kursor = Some(y * 3 + (x + 2) % 3),
+            Taster::Desno => self.kursor = Some(y * 3 + (x + 1) % 3),
+            Taster::Gore | Taster::Dole => self.kursor = Some((1 - y) * 3 + x),
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some(k);
+                return self.unesi(k);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.zvuk = 0;
+        Ishod::Izbor
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if let Some((_, t)) = &mut self.svetli {
@@ -211,7 +256,7 @@ impl Zadatak for Ponovi {
     }
     /// Duzina najduzeg niza koji je ponovljen ceo.
     fn rezultat(&self) -> u32 {
-        if self.kraj == Some(true) { self.duzina as u32 } else { self.duzina as u32 - 1 }
+        self.najduzi
     }
     fn nastavi(&mut self) {
         // sledeci igrac gleda nov niz iste duzine, inace bi samo prepisao vidjeno
@@ -229,6 +274,9 @@ impl Zadatak for Ponovi {
             }
             let d = if svetli { 5.0 } else { 0.0 };
             m.slika(o, ime, (p.0 - d, p.1 - d, p.2 + 2.0 * d, p.3 + 2.0 * d));
+            if self.prikaz.is_none() && self.kraj.is_none() && self.kursor == Some(i) {
+                m.okvir(o, [255, 210, 0], (p.0 - 4.0, p.1 - 4.0, p.2 + 8.0, p.3 + 8.0), 3.0);
+            }
         }
     }
 }
@@ -239,6 +287,7 @@ pub struct Kombinacija {
     tajna: [usize; 4],
     redovi: Vec<([usize; 4], usize, usize)>,
     unos: Vec<usize>,
+    kursor: Option<usize>,
     kraj: Option<bool>,
     zadatak: bool,
     otkriveno: bool,
@@ -254,7 +303,7 @@ pub fn oceni(t: &[usize; 4], p: &[usize; 4]) -> (usize, usize) {
 impl Kombinacija {
     pub fn nova(seme: u64, zadatak: bool) -> Self {
         let mut r = Slucaj::new(seme);
-        Kombinacija { tajna: std::array::from_fn(|_| r.br(6)), redovi: vec![], unos: vec![], kraj: None, zadatak, otkriveno: false, potezi: 0, zvuk: 0 }
+        Kombinacija { tajna: std::array::from_fn(|_| r.br(6)), redovi: vec![], unos: vec![], kursor: None, kraj: None, zadatak, otkriveno: false, potezi: 0, zvuk: 0 }
     }
     fn izbor(i: usize) -> Polje {
         (330.0 + 58.0 * (i % 3) as f32, 62.0 + 58.0 * (i / 3) as f32, 48.0, 48.0)
@@ -314,11 +363,42 @@ impl Zadatak for Kombinacija {
         self.radi() && ((0..6).any(|i| self.unos.len() < 4 && u(Self::izbor(i), x, y)) || !self.unos.is_empty() && u(Self::BRISI, x, y) || self.unos.len() == 4 && u(Self::PROVERI, x, y))
     }
     fn taster(&mut self, t: Taster) -> Ishod {
+        if !self.radi() {
+            return Ishod::Nista;
+        }
+        let polja: Vec<(usize, Polje)> = (0..6).map(|i| (i, Self::izbor(i))).chain([(6, Self::BRISI), (7, Self::PROVERI)]).collect();
         match t {
-            _ if !self.radi() => Ishod::Nista,
             Taster::Slovo(c @ '1'..='6') => self.stavi(c as usize - '1' as usize),
             Taster::Brisi => self.skini(),
-            Taster::Potvrda => self.proveri(),
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.kursor = pomeri_fokus(&polja, self.kursor, dx, dy);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => match self.kursor {
+                Some(i @ 0..6) => {
+                    let r = self.stavi(i);
+                    if self.unos.len() == 4 {
+                        self.kursor = Some(7);
+                    }
+                    r
+                }
+                Some(6) => self.skini(),
+                Some(7) => {
+                    let r = self.proveri();
+                    if self.radi() {
+                        self.kursor = Some(0);
+                    }
+                    r
+                }
+                _ => self.proveri(),
+            },
             _ => Ishod::Nista,
         }
     }
@@ -377,6 +457,10 @@ impl Zadatak for Kombinacija {
             }
             m.dugme(o, Self::BRISI, "Obriši", 20.0, if self.unos.is_empty() { "SIV" } else { "NAR" });
             m.dugme(o, Self::PROVERI, "Proveri", 20.0, if self.unos.len() == 4 { "ZEL" } else { "SIV" });
+            if let Some(k) = self.kursor {
+                let p = if k < 6 { Self::izbor(k) } else if k == 6 { Self::BRISI } else { Self::PROVERI };
+                m.okvir(o, [255, 210, 0], (p.0 - 3.0, p.1 - 3.0, p.2 + 6.0, p.3 + 6.0), 3.0);
+            }
         }
         m.slika(o, "TACKA", (302.0, 236.0, 15.0, 15.0));
         m.pasus(o, "prava boja na pravom mestu", 322.0, 234.0, 190.0, 16.0, LJUB);
@@ -396,6 +480,7 @@ pub struct Broj {
     racun: Vec<String>,
     a: Option<usize>,
     znak: Option<usize>,
+    kursor: Option<usize>,
     t: f32,
     resenje: String,
     otkriveno: bool,
@@ -437,7 +522,7 @@ impl Broj {
                 let k = if i > j { i - 1 } else { i };
                 if koraka >= 3 && (100..1000).contains(&c[k].0) && !v.contains(&c[k].0) {
                     // racuni koji ne ucestvuju u cilju nisu smetnja: i sa njima je resenje ispravno
-                    return Broj { cilj: c[k].0, v: v.iter().copied().map(Some).collect(), poceo: v, pre: vec![], racun: vec![], a: None, znak: None, t: 0.0, resenje: s.join(",  "), otkriveno: false, zvuk: 0 };
+                    return Broj { cilj: c[k].0, v: v.iter().copied().map(Some).collect(), poceo: v, pre: vec![], racun: vec![], a: None, znak: None, kursor: None, t: 0.0, resenje: s.join(",  "), otkriveno: false, zvuk: 0 };
                 }
             }
         }
@@ -506,6 +591,48 @@ impl Zadatak for Broj {
             && !self.otkriveno
             && ((0..self.v.len()).any(|i| self.v[i].is_some() && u(self.polje(i), x, y)) || self.a.is_some() && (0..4).any(|z| u(Self::znak_polje(z), x, y)) || (self.a.is_some() || !self.pre.is_empty()) && u(Self::VRATI, x, y))
     }
+    fn taster(&mut self, t: Taster) -> Ishod {
+        if self.gotovo() || self.otkriveno {
+            return Ishod::Nista;
+        }
+        let n = self.v.len();
+        let mut polja: Vec<(usize, Polje)> = (0..n).filter(|i| self.v[*i].is_some()).map(|i| (i, self.polje(i))).collect();
+        if self.a.is_some() {
+            polja.extend((0..4).map(|z| (n + z, Self::znak_polje(z))));
+        }
+        if self.a.is_some() || !self.pre.is_empty() {
+            polja.push((n + 4, Self::VRATI));
+        }
+        match t {
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.kursor = pomeri_fokus(&polja, self.kursor, dx, dy);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => {
+                let Some(id) = self.kursor.filter(|k| polja.iter().any(|(i, _)| i == k)).or_else(|| polja.first().map(|x| x.0)) else { return Ishod::Nista };
+                self.kursor = Some(id);
+                let p = polja.iter().find(|(i, _)| *i == id).unwrap().1;
+                let r = self.klik(p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+                // posle izbora prvog broja skoci na znak, posle znaka na slobodan drugi broj
+                if id < n && self.a.is_some() && self.znak.is_none() {
+                    self.kursor = Some(n);
+                } else if id >= n && id < n + 4 && self.znak.is_some() {
+                    self.kursor = (0..n).find(|i| self.v[*i].is_some() && Some(*i) != self.a);
+                } else if self.kursor.is_some_and(|k| k < n && self.v[k].is_none()) {
+                    self.kursor = (0..n).find(|i| self.v[*i].is_some());
+                }
+                r
+            }
+            _ => Ishod::Nista,
+        }
+    }
     fn napred(&mut self, dt: f32) -> Ishod {
         if !self.gotovo() {
             self.t += dt;
@@ -552,6 +679,11 @@ impl Zadatak for Broj {
             m.dugme(o, Self::znak_polje(z), t, 34.0, if self.znak == Some(z) { "ZUT" } else if self.a.is_some() { "NAR" } else { "SIV" });
         }
         m.dugme(o, Self::VRATI, "Vrati", 23.0, if self.pre.is_empty() && self.a.is_none() { "SIV" } else { "CRV" });
+        if let Some(k) = self.kursor.filter(|_| !self.gotovo() && !self.otkriveno) {
+            let n = self.v.len();
+            let p = if k < n { self.polje(k) } else if k < n + 4 { Self::znak_polje(k - n) } else { Self::VRATI };
+            m.okvir(o, [255, 210, 0], (p.0 - 3.0, p.1 - 3.0, p.2 + 6.0, p.3 + 6.0), 3.0);
+        }
         kutija(o, m, (30.0, 226.0, 465.0, 60.0), PAPIR, IVICA, 1.5);
         let t = if self.otkriveno { format!("Jedno rešenje: {}", self.resenje) } else { self.racun.join(",   ") };
         let (x, y, w, h) = m.polje((40.0, 230.0, 445.0, 52.0));
@@ -583,6 +715,7 @@ pub struct Rec {
     /// izmesana slova i redosled kojim su stavljena
     slova: Vec<String>,
     unos: Vec<usize>,
+    kursor: Option<usize>,
     t: f32,
     pauza: f32,
     kraj: bool,
@@ -598,7 +731,7 @@ impl Rec {
         let mut red: Vec<usize> = (0..svi.len()).collect();
         r.promesaj(&mut red);
         red.truncate(if zadatak { 1 } else { RECI });
-        let mut s = Rec { svi, red, r, krug: 0, slova: vec![], unos: vec![], t: 0.0, pauza: 0.0, kraj: false, zadatak, otkriveno: false, zvuk: 0 };
+        let mut s = Rec { svi, red, r, krug: 0, slova: vec![], unos: vec![], kursor: None, t: 0.0, pauza: 0.0, kraj: false, zadatak, otkriveno: false, zvuk: 0 };
         s.postavi();
         s
     }
@@ -675,9 +808,39 @@ impl Zadatak for Rec {
                 || u(Self::MESAJ, x, y))
     }
     fn taster(&mut self, t: Taster) -> Ishod {
+        if !self.radi() {
+            return Ishod::Nista;
+        }
+        let n = self.slova.len();
+        let mut polja: Vec<(usize, Polje)> = (0..n).filter(|i| !self.unos.contains(i)).map(|i| (i, Self::red_polja(n, 176.0)(i))).collect();
+        polja.extend((0..self.unos.len()).map(|i| (100 + i, Self::red_polja(n, 104.0)(i))));
+        if !self.unos.is_empty() {
+            polja.push((200, Self::BRISI));
+        }
+        polja.push((201, Self::MESAJ));
         match t {
-            _ if !self.radi() => Ishod::Nista,
             Taster::Brisi => self.skini(),
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.kursor = pomeri_fokus(&polja, self.kursor, dx, dy);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => {
+                let Some(id) = self.kursor.filter(|k| polja.iter().any(|(i, _)| i == k)).or_else(|| polja.first().map(|x| x.0)) else { return Ishod::Nista };
+                self.kursor = Some(id);
+                let p = polja.iter().find(|(i, _)| *i == id).unwrap().1;
+                let r = self.klik(p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+                if id < n {
+                    self.kursor = (0..n).find(|i| !self.unos.contains(i)).or(Some(200));
+                }
+                r
+            }
             Taster::Slovo(c) => {
                 // kad otkucano slovo pocinje i dvoslov (N i NJ), prednost ima ono koje je tacno na tom mestu
                 let c = c.to_uppercase().next().unwrap();
@@ -747,6 +910,22 @@ impl Zadatak for Rec {
         }
         m.dugme(o, Self::BRISI, "Obriši", 21.0, if self.unos.is_empty() { "SIV" } else { "NAR" });
         m.dugme(o, Self::MESAJ, "Promešaj", 21.0, "PLA");
+        if let Some(k) = self.kursor.filter(|_| self.radi()) {
+            let p = if k < n && !self.unos.contains(&k) {
+                Some(Self::red_polja(n, 176.0)(k))
+            } else if k >= 100 && k < 100 + self.unos.len() {
+                Some(Self::red_polja(n, 104.0)(k - 100))
+            } else if k == 200 {
+                Some(Self::BRISI)
+            } else if k == 201 {
+                Some(Self::MESAJ)
+            } else {
+                None
+            };
+            if let Some(p) = p {
+                m.okvir(o, [255, 210, 0], (p.0 - 3.0, p.1 - 3.0, p.2 + 6.0, p.3 + 6.0), 3.0);
+            }
+        }
     }
 }
 
@@ -755,6 +934,7 @@ pub struct Pogodi {
     red: Vec<usize>,
     krug: usize,
     birana: Vec<usize>,
+    kursor: Option<usize>,
     zivota: usize,
     bodovi: u32,
     pauza: f32,
@@ -772,7 +952,7 @@ impl Pogodi {
         let mut red: Vec<usize> = (0..svi.len()).collect();
         r.promesaj(&mut red);
         red.truncate(if zadatak { 1 } else { RECI });
-        Pogodi { svi, red, krug: 0, birana: vec![], zivota: ZIVOTA, bodovi: 0, pauza: 0.0, kraj: None, zadatak, otkriveno: false, zvuk: 0 }
+        Pogodi { svi, red, krug: 0, birana: vec![], kursor: None, zivota: ZIVOTA, bodovi: 0, pauza: 0.0, kraj: None, zadatak, otkriveno: false, zvuk: 0 }
     }
     fn rec(&self) -> &(Vec<String>, &'static str) {
         &self.svi[self.red[self.krug]]
@@ -817,9 +997,42 @@ impl Zadatak for Pogodi {
         self.radi() && (0..30).any(|i| !self.birana.contains(&i) && u(Self::polje(i), x, y))
     }
     fn taster(&mut self, t: Taster) -> Ishod {
-        let Taster::Slovo(c) = t else { return Ishod::Nista };
-        let c = c.to_uppercase().to_string();
-        AZBUKA.iter().position(|a| *a == c).map_or(Ishod::Nista, |i| self.pogadjaj(i))
+        if !self.radi() {
+            return Ishod::Nista;
+        }
+        let k = self.kursor.unwrap_or(0);
+        let (x, y) = (k % 10, k / 10);
+        match t {
+            Taster::Slovo(c) => {
+                let c = c.to_uppercase().to_string();
+                AZBUKA.iter().position(|a| *a == c).map_or(Ishod::Nista, |i| self.pogadjaj(i))
+            }
+            Taster::Levo => {
+                self.kursor = Some(y * 10 + (x + 9) % 10);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Desno => {
+                self.kursor = Some(y * 10 + (x + 1) % 10);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Gore => {
+                self.kursor = Some(((y + 2) % 3) * 10 + x);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Dole => {
+                self.kursor = Some(((y + 1) % 3) * 10 + x);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some(k);
+                self.pogadjaj(k)
+            }
+            _ => Ishod::Nista,
+        }
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if self.pauza > 0.0 {
@@ -871,7 +1084,8 @@ impl Zadatak for Pogodi {
         }
         for (i, t) in AZBUKA.iter().enumerate() {
             let b = if !self.birana.contains(&i) { "PLA" } else if s.iter().any(|x| x == t) { "ZEL" } else { "SIV" };
-            m.dugme(o, Self::polje(i), t, 23.0, b);
+            let p = Self::polje(i);
+            m.dugme(o, p, t, 23.0, if self.radi() && self.kursor == Some(i) { "ZUT" } else { b });
         }
     }
 }
@@ -885,6 +1099,7 @@ pub struct Razlike {
     b: Vec<Option<(usize, f32, f32, f32)>>,
     razlike: Vec<usize>,
     nadjeno: Vec<usize>,
+    kursor: Option<(f32, f32)>,
     t: f32,
     otkriveno: bool,
     zvuk: u8,
@@ -915,7 +1130,7 @@ impl Razlike {
                 _ => Some((s.0, s.1 + s.3 * 0.17, s.2 + s.3 * 0.17, s.3 * 0.66)),
             };
         }
-        Razlike { a, b, razlike: k, nadjeno: vec![], t: 0.0, otkriveno: false, zvuk: 0 }
+        Razlike { a, b, razlike: k, nadjeno: vec![], kursor: None, t: 0.0, otkriveno: false, zvuk: 0 }
     }
     const LEVA: Polje = (12.0, 24.0, 246.0, 262.0);
     const DESNA: Polje = (267.0, 24.0, 246.0, 262.0);
@@ -949,7 +1164,28 @@ impl Zadatak for Razlike {
     }
     fn moze(&self, x: f32, y: f32) -> bool {
         // pokazivac ne sme da oda gde je razlika
-        !self.reseno() && self.nadji(x, y).is_some()
+        !self.reseno() && !self.otkriveno && self.nadji(x, y).is_some()
+    }
+    fn taster(&mut self, t: Taster) -> Ishod {
+        if self.reseno() || self.otkriveno {
+            return Ishod::Nista;
+        }
+        let (mut x, mut y) = self.kursor.unwrap_or((Self::LEVA.2 / 2.0, Self::LEVA.3 / 2.0));
+        let korak = 14.0;
+        match t {
+            Taster::Levo => x = (x - korak).max(8.0),
+            Taster::Desno => x = (x + korak).min(Self::LEVA.2 - 8.0),
+            Taster::Gore => y = (y - korak).max(8.0),
+            Taster::Dole => y = (y + korak).min(Self::LEVA.3 - 8.0),
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some((x, y));
+                return self.klik(Self::LEVA.0 + x, Self::LEVA.1 + y);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.kursor = Some((x, y));
+        self.zvuk = 0;
+        Ishod::Izbor
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if !self.reseno() {
@@ -989,6 +1225,10 @@ impl Zadatak for Razlike {
                     m.okvir(o, if nadjena { [20, 170, 70] } else { [230, 30, 60] }, (s.0 + q.1 - 4.0, s.1 + q.2 - 4.0, q.3 + 8.0, q.3 + 8.0), 3.0);
                 }
             }
+            if let Some((cx, cy)) = self.kursor.filter(|_| !self.reseno() && !self.otkriveno) {
+                m.okvir(o, [255, 200, 0], (s.0 + cx - 12.0, s.1 + cy - 12.0, 24.0, 24.0), 2.5);
+                m.boja(o, [230, 30, 60], (s.0 + cx - 2.0, s.1 + cy - 2.0, 4.0, 4.0));
+            }
         }
     }
 }
@@ -1002,6 +1242,8 @@ pub struct Sudoku {
     dato: Vec<bool>,
     v: Vec<u8>,
     izabrano: Option<usize>,
+    /// izbor cifre daljinskim (0..n su cifre 1..=n, n je Obrisi)
+    bira_cifru: Option<usize>,
     t: f32,
     otkriveno: bool,
     zvuk: u8,
@@ -1059,7 +1301,7 @@ impl Sudoku {
                 v[i] = c;
             }
         }
-        Sudoku { n, resenje: res, dato: v.iter().map(|x| *x > 0).collect(), v, izabrano: None, t: 0.0, otkriveno: false, zvuk: 0 }
+        Sudoku { n, resenje: res, dato: v.iter().map(|x| *x > 0).collect(), v, izabrano: None, bira_cifru: None, t: 0.0, otkriveno: false, zvuk: 0 }
     }
     fn polje(&self, i: usize) -> Polje {
         let k = (276.0 / self.n as f32).floor();
@@ -1110,9 +1352,51 @@ impl Zadatak for Sudoku {
         if self.reseno() || self.otkriveno {
             return Ishod::Nista;
         }
+        if let Some(c) = self.bira_cifru {
+            let mut polja: Vec<(usize, Polje)> = (0..self.n).map(|i| (i, self.cifra(i))).collect();
+            polja.push((self.n, Self::BRISI));
+            return match t {
+                Taster::Slovo(ch) if ch.is_ascii_digit() && (ch as u8 - b'0') as usize <= self.n => {
+                    self.bira_cifru = None;
+                    self.upisi(ch as u8 - b'0')
+                }
+                Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                    let (dx, dy) = match t {
+                        Taster::Levo => (-1.0, 0.0),
+                        Taster::Desno => (1.0, 0.0),
+                        Taster::Gore => (0.0, -1.0),
+                        _ => (0.0, 1.0),
+                    };
+                    self.bira_cifru = pomeri_fokus(&polja, Some(c), dx, dy);
+                    self.zvuk = 0;
+                    Ishod::Izbor
+                }
+                Taster::Potvrda | Taster::Razmak => {
+                    self.bira_cifru = None;
+                    self.upisi(if c < self.n { c as u8 + 1 } else { 0 })
+                }
+                Taster::Brisi => {
+                    self.bira_cifru = None;
+                    self.upisi(0)
+                }
+                _ => Ishod::Nista,
+            };
+        }
         let (dx, dy) = match t {
             Taster::Slovo(c) if c.is_ascii_digit() && (c as u8 - b'0') as usize <= self.n => return self.upisi(c as u8 - b'0'),
             Taster::Brisi | Taster::Razmak => return self.upisi(0),
+            Taster::Potvrda => {
+                if self.izabrano.is_none() {
+                    self.izabrano = (0..self.v.len()).find(|i| !self.dato[*i]);
+                }
+                if let Some(i) = self.izabrano {
+                    let v = self.v[i];
+                    self.bira_cifru = Some(if v > 0 { v as usize - 1 } else { 0 });
+                    self.zvuk = 0;
+                    return Ishod::Izbor;
+                }
+                return Ishod::Nista;
+            }
             Taster::Levo => (self.n - 1, 0),
             Taster::Desno => (1, 0),
             Taster::Gore => (0, self.n - 1),
@@ -1176,15 +1460,17 @@ impl Zadatak for Sudoku {
             let (d, e) = (if x % 3 == 0 { 1.5 } else { 0.5 }, if y % bh == 0 { 1.5 } else { 0.5 });
             m.boja(o, b, (p.0 + d, p.1 + e, k - d - 0.5, k - e - 0.5));
             if c > 0 {
-                let b = if self.dato[i] { [40, 20, 60] } else if self.otkriveno && self.v[i] != c || self.sukob(i) { [225, 20, 50] } else { [20, 90, 220] };
+                let b = if self.dato[i] { [40, 20, 60] } else if if self.otkriveno { self.v[i] != c } else { self.sukob(i) } { [225, 20, 50] } else { [20, 90, 220] };
                 m.tekst(o, &c.to_string(), p, k * 0.86, b);
             }
         }
         m.tekst(o, "Sudoku", (322.0, 14.0, 180.0, 44.0), 38.0, CRV);
         for c in 0..self.n {
-            m.dugme(o, self.cifra(c), &(c + 1).to_string(), 29.0, if self.izabrano.is_some() { "PLA" } else { "SIV" });
+            let b = if self.bira_cifru == Some(c) { "ZUT" } else if self.izabrano.is_some() { "PLA" } else { "SIV" };
+            m.dugme(o, self.cifra(c), &(c + 1).to_string(), 29.0, b);
         }
-        m.dugme(o, Self::BRISI, "Obriši", 23.0, if self.izabrano.is_some() { "NAR" } else { "SIV" });
+        let b = if self.bira_cifru == Some(self.n) { "ZUT" } else if self.izabrano.is_some() { "NAR" } else { "SIV" };
+        m.dugme(o, Self::BRISI, "Obriši", 23.0, b);
     }
 }
 
@@ -1382,6 +1668,7 @@ pub struct Mine {
     r: Slucaj,
     pocelo: bool,
     zastavica: bool,
+    kursor: Option<usize>,
     t: f32,
     puklo: Option<usize>,
     zadatak: bool,
@@ -1391,7 +1678,7 @@ pub struct Mine {
 impl Mine {
     pub fn nova(seme: u64, zadatak: bool) -> Self {
         let (n, broj) = if zadatak { (7, 7) } else { (9, 11) };
-        Mine { n, broj, mina: vec![false; n * n], otvoreno: vec![false; n * n], zastava: vec![false; n * n], r: Slucaj::new(seme), pocelo: false, zastavica: false, t: 0.0, puklo: None, zadatak, otkriveno: false, zvuk: 0 }
+        Mine { n, broj, mina: vec![false; n * n], otvoreno: vec![false; n * n], zastava: vec![false; n * n], r: Slucaj::new(seme), pocelo: false, zastavica: false, kursor: None, t: 0.0, puklo: None, zadatak, otkriveno: false, zvuk: 0 }
     }
     fn polje(&self, i: usize) -> Polje {
         let k = (270.0 / self.n as f32).floor();
@@ -1456,11 +1743,34 @@ impl Zadatak for Mine {
         self.radi() && (u(Self::ZAST, x, y) || (0..self.mina.len()).any(|i| !self.otvoreno[i] && u(self.polje(i), x, y)))
     }
     fn taster(&mut self, t: Taster) -> Ishod {
-        if t != Taster::Razmak || !self.radi() {
+        if !self.radi() {
             return Ishod::Nista;
         }
-        self.zastavica = !self.zastavica;
-        self.zvuk = zvuk::PLOCICA;
+        if t == Taster::Razmak {
+            self.zastavica = !self.zastavica;
+            self.zvuk = zvuk::PLOCICA;
+            return Ishod::Izbor;
+        }
+        let n = self.n;
+        let dugme = n * n;
+        let k = self.kursor.unwrap_or(n * n / 2);
+        match t {
+            Taster::Levo => {
+                self.kursor = Some(if k == dugme { (n / 2) * n + n - 1 } else if k % n == 0 { dugme } else { k - 1 });
+            }
+            Taster::Desno => {
+                self.kursor = Some(if k == dugme { (n / 2) * n } else if k % n + 1 == n { dugme } else { k + 1 });
+            }
+            Taster::Gore if k < dugme => self.kursor = Some(((k / n + n - 1) % n) * n + k % n),
+            Taster::Dole if k < dugme => self.kursor = Some(((k / n + 1) % n) * n + k % n),
+            Taster::Potvrda => {
+                self.kursor = Some(k);
+                let p = if k == dugme { Self::ZAST } else { self.polje(k) };
+                return self.klik(p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.zvuk = 0;
         Ishod::Izbor
     }
     fn napred(&mut self, dt: f32) -> Ishod {
@@ -1518,11 +1828,14 @@ impl Zadatak for Mine {
                     m.slika(o, "ZASTAVA", (p.0 + 3.0, p.1 + 3.0, k - 6.0, k - 6.0));
                 }
             }
+            if self.radi() && self.kursor == Some(i) {
+                m.okvir(o, [255, 200, 0], p, 2.5);
+            }
         }
         m.slika(o, "MINA", (368.0, 20.0, 84.0, 84.0));
         m.tekst(o, &format!("Mina: {}", self.broj), (310.0, 110.0, 200.0, 34.0), 31.0, CRV);
         m.tekst(o, &format!("Zastavica: {}", self.zastava.iter().filter(|x| **x).count()), (310.0, 148.0, 200.0, 28.0), 23.0, LJUB);
-        m.dugme(o, Self::ZAST, if self.zastavica { "Zastavica" } else { "Otvaranje" }, 24.0, if self.zastavica { "CRV" } else { "ZEL" });
+        m.dugme(o, Self::ZAST, if self.zastavica { "Zastavica" } else { "Otvaranje" }, 24.0, if self.radi() && self.kursor == Some(self.n * self.n) { "ZUT" } else if self.zastavica { "CRV" } else { "ZEL" });
         m.pasus(o, "Dugme ili razmaknica menja šta radi klik.", 318.0, 246.0, 190.0, 17.0, LJUB);
     }
 }
@@ -1534,6 +1847,7 @@ pub struct Slika {
     cilj: Vec<bool>,
     /// 0 nepoznato, 1 puno, 2 obelezeno kao prazno
     v: Vec<u8>,
+    kursor: Option<usize>,
     t: f32,
     otkriveno: bool,
     zvuk: u8,
@@ -1563,7 +1877,7 @@ impl Slika {
     pub fn nova(seme: u64, _zadatak: bool) -> Self {
         let mut s = slike();
         let (ime, cilj) = s.swap_remove((seme % 100_003) as usize % s.len());
-        Slika { ime, v: vec![0; cilj.len()], cilj, t: 0.0, otkriveno: false, zvuk: 0 }
+        Slika { ime, v: vec![0; cilj.len()], kursor: None, cilj, t: 0.0, otkriveno: false, zvuk: 0 }
     }
     fn polje(i: usize) -> Polje {
         (136.0 + 27.0 * (i % S) as f32, 74.0 + 27.0 * (i / S) as f32, 27.0, 27.0)
@@ -1588,6 +1902,27 @@ impl Zadatak for Slika {
     }
     fn moze(&self, x: f32, y: f32) -> bool {
         !self.reseno() && !self.otkriveno && (0..S * S).any(|i| u(Self::polje(i), x, y))
+    }
+    fn taster(&mut self, t: Taster) -> Ishod {
+        if self.reseno() || self.otkriveno {
+            return Ishod::Nista;
+        }
+        let k = self.kursor.unwrap_or(0);
+        let (x, y) = (k % S, k / S);
+        match t {
+            Taster::Levo => self.kursor = Some(y * S + (x + S - 1) % S),
+            Taster::Desno => self.kursor = Some(y * S + (x + 1) % S),
+            Taster::Gore => self.kursor = Some(((y + S - 1) % S) * S + x),
+            Taster::Dole => self.kursor = Some(((y + 1) % S) * S + x),
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some(k);
+                let p = Self::polje(k);
+                return self.klik(p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.zvuk = 0;
+        Ishod::Izbor
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if !self.reseno() {
@@ -1631,6 +1966,9 @@ impl Zadatak for Slika {
             m.boja(o, if p[i] { [230, 40, 90] } else { PAPIR }, (q.0 + 0.7, q.1 + 0.7, 25.6, 25.6));
             if !gotovo && self.v[i] == 2 {
                 m.slika(o, "TACKA", (q.0 + 9.5, q.1 + 9.5, 8.0, 8.0));
+            }
+            if !gotovo && self.kursor == Some(i) {
+                m.okvir(o, [255, 200, 0], q, 2.5);
             }
         }
         m.tekst(o, "Skrivena slika", (366.0, 60.0, 150.0, 30.0), 24.0, CRV);
@@ -1677,6 +2015,14 @@ mod testovi {
     #[test]
     fn ponovi() {
         let mut g = Ponovi::nova(5, false);
+        assert_eq!(g.rezultat(), 0);
+        // promasaj u prvom krugu daje 0, ne 2
+        let mut g0 = Ponovi::nova(5, false);
+        while g0.prikaz.is_some() {
+            g0.napred(0.05);
+        }
+        assert_eq!(klik!(g0, Ponovi::polje((g0.niz[0] + 1) % 6)), Ishod::Reseno);
+        assert_eq!(g0.rezultat(), 0);
         for krug in 3..9 {
             while g.prikaz.is_some() {
                 g.napred(0.05);
@@ -1767,6 +2113,9 @@ mod testovi {
             }
             assert!(g.reseno());
         }
+        let mut g = Razlike::nova(1, true);
+        g.otkrij();
+        assert!(!g.moze(Razlike::LEVA.0 + 10.0, Razlike::LEVA.1 + 10.0));
     }
     #[test]
     fn sudoku_ima_tacno_jedno_resenje() {
@@ -1782,6 +2131,17 @@ mod testovi {
             }
             assert!(g.reseno());
         }
+        // otkriveno resenje ne sme da boji crveno polje koje je igrac tacno upisao
+        let mut g = Sudoku::nova(0, true);
+        let a = (0..g.v.len()).find(|i| !g.dato[*i]).unwrap();
+        let b = (0..g.v.len()).find(|i| !g.dato[*i] && *i != a && *i / g.n == a / g.n).unwrap();
+        g.v[a] = g.resenje[a];
+        g.v[b] = g.resenje[a]; // sukob u istom redu
+        g.otkrij();
+        let mut o = vec![];
+        g.scena(&mut o, &Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" });
+        let pa = g.polje(a);
+        assert!(o.iter().any(|c| matches!(c, Crtez::Tekst(t, x, _, _, [20, 90, 220], ..) if t == &g.resenje[a].to_string() && (*x - pa.0).abs() < 1.0)));
     }
     #[test]
     fn ukrstenice_se_slazu() {

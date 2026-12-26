@@ -108,7 +108,7 @@ pub fn pokreni(radni: PathBuf, opcije: Vec<String>) -> Result<(), String> {
     loop {
         for u in e.ulazi() {
             match u {
-                Ulaz::Zatvori if i.faza != Faza::Radi => i.radnje.push(Radnja::Izadji),
+                Ulaz::Zatvori if i.moze_izlaz() => i.radnje.push(Radnja::Izadji),
                 Ulaz::Velicina => platno.prilagodi(&e, Nacin::Original, (800.0, 600.0), 2),
                 Ulaz::IzgubljeneTeksture => {
                     platno.zaboravi();
@@ -135,9 +135,9 @@ pub fn pokreni(radni: PathBuf, opcije: Vec<String>) -> Result<(), String> {
             }
         }
         if let Some(s) = e.izabrano() {
-            if !bira_folder {
+            if !bira_folder && i.faza == Faza::Disk {
                 i.izabran_disk(s);
-            } else if i.faza == Faza::Folder {
+            } else if bira_folder && i.faza == Faza::Folder {
                 // u izabranom folderu obicno vec ima necega, pa igra dobija svoj
                 i.folder = if proveri_folder(&s).is_none() { s } else { Path::new(&s).join("KlikeriS++").to_string_lossy().into() };
             }

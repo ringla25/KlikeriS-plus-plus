@@ -555,7 +555,8 @@ impl Mini {
     }
     /// Da li klik na polje nesto radi; samo takva polja su se u originalu mogla kliknuti.
     pub fn moze(&self, k: usize) -> bool {
-        if self.igra.is_none_or(|i| VRSTE[i] == Camac) {
+        let Some(i) = self.igra else { return false };
+        if VRSTE[i] == Camac {
             let c = self.s.get(8).copied().unwrap_or(0);
             return !self.reseno && if k < 8 { self.s.get(k).is_some_and(|x| *x == 3 || *x == c) } else { k < 11 && k as u8 - 8 != c && self.s[..8].contains(&3) };
         }
@@ -612,21 +613,41 @@ impl Mini {
     }
     pub fn taster(&mut self, t: Taster) -> Ishod {
         let Some(i) = self.igra else { return Ishod::Nista };
-        let (n, redova) = match VRSTE[i] {
-            Klizanje(n, ..) => (n, n),
-            Namestaj => (3, 2),
-            _ => return Ishod::Nista,
-        };
-        // strelica gura plocicu u prazno polje
-        let p = self.s.iter().position(|x| *x == 0).unwrap();
-        let k = match t {
-            Taster::Levo if p % n + 1 < n => p + 1,
-            Taster::Desno if p % n > 0 => p - 1,
-            Taster::Gore if p / n + 1 < redova => p + n,
-            Taster::Dole if p / n > 0 => p - n,
-            _ => return Ishod::Nista,
-        };
-        self.potez(k)
+        if matches!(VRSTE[i], Klizanje(..) | Namestaj) {
+            let (n, redova) = match VRSTE[i] {
+                Klizanje(n, ..) => (n, n),
+                _ => (3, 2),
+            };
+            // strelica gura plocicu u prazno polje
+            let p = self.s.iter().position(|x| *x == 0).unwrap();
+            let k = match t {
+                Taster::Levo if p % n + 1 < n => p + 1,
+                Taster::Desno if p % n > 0 => p - 1,
+                Taster::Gore if p / n + 1 < redova => p + n,
+                Taster::Dole if p / n > 0 => p - n,
+                _ => return Ishod::Nista,
+            };
+            return self.potez(k);
+        }
+        let polja: Vec<(usize, (f32, f32, f32, f32))> = (0..64).filter_map(|k| Some((k, self.polje(k)?))).collect();
+        match t {
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.nad = crate::ploca::pomeri_fokus(&polja, self.nad, dx, dy);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => match self.nad.or_else(|| polja.first().map(|x| x.0)) {
+                Some(k) => self.potez(k),
+                None => Ishod::Nista,
+            },
+            _ => Ishod::Nista,
+        }
     }
 
     // ------------------------------------------------------------ slika
@@ -716,6 +737,11 @@ impl Mini {
             let p = self.polje(k).unwrap();
             let (d, y) = if matches!(v, Kula(_) | Zetoni) { (0.25, p.1 + p.3 + 4.0) } else { (0.1, p.1 + p.3 - 4.0) };
             m.boja(o, [255, 0, 60], (p.0 + p.2 * d, y, p.2 * (1.0 - 2.0 * d), 5.0));
+        }
+        if let Some(k) = self.nad.filter(|_| !self.reseno) {
+            if let Some(p) = self.polje(k) {
+                m.okvir(o, [255, 200, 0], p, 2.5);
+            }
         }
     }
     /// Imena svih slika koje mini igre mogu da zatraze za trenutno stanje (za testove).

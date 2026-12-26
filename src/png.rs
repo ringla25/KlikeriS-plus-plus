@@ -79,7 +79,10 @@ pub fn inflate(d: &[u8], ocekivano: usize) -> Option<Vec<u8>> {
                 let v = b.n % 8;
                 b.uzmi(v);
                 let n = b.uzmi(16);
-                b.uzmi(16);
+                let nlen = b.uzmi(16);
+                if (n ^ nlen) != 0xFFFF {
+                    return None;
+                }
                 for _ in 0..n {
                     o.push(b.uzmi(8) as u8);
                 }
@@ -121,6 +124,9 @@ pub fn inflate(d: &[u8], ocekivano: usize) -> Option<Vec<u8>> {
             _ => return None,
         }
         loop {
+            if b.p > d.len() + 16 {
+                return None;
+            }
             let s = ll.cit(&mut b)?;
             if s < 256 {
                 o.push(s as u8);
@@ -140,13 +146,16 @@ pub fn inflate(d: &[u8], ocekivano: usize) -> Option<Vec<u8>> {
                 _ => return None,
             };
             let s = dd.cit(&mut b)?;
+            if s > 29 {
+                return None;
+            }
             let r = if s < 4 {
                 s + 1
             } else {
                 let e = (s / 2 - 1) as u32;
                 ((2 + s % 2) << e) + 1 + b.uzmi(e)
             };
-            if r > o.len() || s > 29 {
+            if r > o.len() {
                 return None;
             }
             let p = o.len() - r;
@@ -168,7 +177,7 @@ pub fn ucitaj(d: &[u8]) -> Option<Slika> {
     let (mut w, mut h, mut tip) = (0, 0, 0);
     while p + 8 <= d.len() {
         let n = u32::from_be_bytes(d[p..p + 4].try_into().ok()?) as usize;
-        let c = d.get(p + 8..p + 8 + n)?;
+        let c = d.get(p + 8..p.checked_add(8)?.checked_add(n)?)?;
         match &d[p + 4..p + 8] {
             b"IHDR" => {
                 w = u32::from_be_bytes(c.get(..4)?.try_into().ok()?) as usize;
@@ -184,7 +193,7 @@ pub fn ucitaj(d: &[u8]) -> Option<Slika> {
             b"IEND" => break,
             _ => {}
         }
-        p += 12 + n;
+        p = p.checked_add(12)?.checked_add(n)?;
     }
     let k = match tip { 0 | 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => return None };
     let red = w * k;
@@ -238,4 +247,18 @@ pub fn velicina(z: &[u8]) -> Option<(usize, usize)> {
     let z: &[u8; 24] = z.first_chunk()?;
     let br = |i: usize| u32::from_be_bytes([z[i], z[i + 1], z[i + 2], z[i + 3]]) as usize;
     (z[..8] == *b"\x89PNG\r\n\x1a\n" && br(16) > 0 && br(20) > 0).then(|| (br(16), br(20)))
+}
+
+#[cfg(test)]
+mod testovi {
+    use super::*;
+    #[test]
+    fn ostecen_inflate_ne_zaglavljuje() {
+        // los nlen u nesazetom bloku
+        assert!(inflate(&[0x01, 0x04, 0x00, 0x00, 0x00, 1, 2, 3, 4], 4).is_none());
+        // ispravan nesazet blok
+        assert_eq!(inflate(&[0x01, 0x03, 0x00, 0xfc, 0xff, 7, 8, 9], 3), Some(vec![7, 8, 9]));
+        // skracen dinamicki blok gde kod 0 daje simbol ne sme u beskonacnu petlju
+        assert!(inflate(&[0x05, 0x00, 0x00, 0x00, 0x00], 100).is_none());
+    }
 }

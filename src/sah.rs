@@ -216,6 +216,8 @@ pub struct Sah {
     ja_beli: bool,
     ostalo: u32,
     drzi: Option<usize>,
+    /// kursor na tabli (0..64 u koordinatama ekrana) za daljinski
+    kursor: Option<usize>,
     poslednji: Option<Potez>,
     /// protivnikov odgovor koji ceka da se povuce
     odgovor: Option<Potez>,
@@ -234,7 +236,7 @@ impl Sah {
         r.promesaj(&mut b);
         let red = if zadatak { vec![if r.br(3) == 0 { a[0] } else { b[0] }] } else { a[..3].iter().chain(&b[..5]).copied().collect() };
         let p = svi[red[0]].p.clone();
-        let mut s = Sah { r, svi, zadatak, red, krug: 0, bodovi: 0, t: 0.0, ja_beli: p.beli, p, ostalo: 0, drzi: None, poslednji: None, odgovor: None, pauza: 0.0, dobro: false, kraj: false, pokazi: None, zvuk: 0 };
+        let mut s = Sah { r, svi, zadatak, red, krug: 0, bodovi: 0, t: 0.0, ja_beli: p.beli, p, ostalo: 0, drzi: None, kursor: None, poslednji: None, odgovor: None, pauza: 0.0, dobro: false, kraj: false, pokazi: None, zvuk: 0 };
         s.postavi();
         s
     }
@@ -245,7 +247,7 @@ impl Sah {
         self.p = self.problem().p.clone();
         self.ja_beli = self.p.beli;
         self.ostalo = self.problem().potezi.len() as u32 / 2 + 1;
-        (self.drzi, self.poslednji, self.odgovor, self.pokazi, self.dobro) = (None, None, None, None, false);
+        (self.drzi, self.kursor, self.poslednji, self.odgovor, self.pokazi, self.dobro) = (None, None, None, None, None, false);
     }
     fn vreme(&self) -> f32 {
         if self.problem().potezi.len() == 1 { 60.0 } else { 120.0 }
@@ -326,6 +328,33 @@ impl Zadatak for Sah {
     }
     fn moze(&self, x: f32, y: f32) -> bool {
         self.na_potezu() && self.polje(x, y).is_some_and(|s| self.moja(s) || self.drzi.is_some_and(|a| self.p.potezi().contains(&(a, s))))
+    }
+    fn taster(&mut self, t: crate::igra::Taster) -> Ishod {
+        use crate::igra::Taster;
+        if !self.na_potezu() {
+            return Ishod::Nista;
+        }
+        let ekran = self.kursor.unwrap_or_else(|| {
+            // pocni na prvoj figuri igraca
+            let s = (0..64).find(|s| self.moja(*s)).unwrap_or(28);
+            if self.ja_beli { s } else { 63 - s }
+        });
+        let (x, y) = (ekran % 8, ekran / 8);
+        match t {
+            Taster::Levo => self.kursor = Some(y * 8 + (x + 7) % 8),
+            Taster::Desno => self.kursor = Some(y * 8 + (x + 1) % 8),
+            Taster::Gore => self.kursor = Some(((y + 7) % 8) * 8 + x),
+            Taster::Dole => self.kursor = Some(((y + 1) % 8) * 8 + x),
+            Taster::Potvrda | Taster::Razmak => {
+                self.kursor = Some(ekran);
+                let s = if self.ja_beli { ekran } else { 63 - ekran };
+                let p = self.mesto(s);
+                return self.klik(p.0 + K / 2.0, p.1 + K / 2.0);
+            }
+            _ => return Ishod::Nista,
+        }
+        self.zvuk = 0;
+        Ishod::Izbor
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if self.kraj {
@@ -414,6 +443,9 @@ impl Zadatak for Sah {
             }
             if cilj.contains(&s) {
                 m.slika(o, "KLIK_B", (p.0 + 11.0, p.1 + 11.0, 11.0, 11.0));
+            }
+            if self.kursor.is_some_and(|k| (if self.ja_beli { k } else { 63 - k }) == s) {
+                m.okvir(o, [255, 200, 0], p, 2.5);
             }
         }
         let n = self.problem().potezi.len() / 2 + 1;

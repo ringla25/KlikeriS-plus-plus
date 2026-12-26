@@ -112,6 +112,9 @@ impl Instaler {
     pub fn klikabilno(&self, x: f32, y: f32) -> bool {
         self.poruka.is_some() || self.na(x, y).is_some()
     }
+    pub fn moze_izlaz(&self) -> bool {
+        self.faza != Faza::Radi && !matches!(self.telefon, Telefon::Pravi(_)) || self.neuspeh
+    }
     pub fn pritisak(&mut self, x: f32, y: f32) {
         if self.poruka.is_some() {
             return self.skloni_poruku();
@@ -271,7 +274,7 @@ impl Instaler {
             // vidi se kraj putanje, tamo gde se kuca
             let mut s: String = t.into();
             while sirina(&s, v) > w - 16.0 {
-                s = format!("...{}", s.trim_start_matches("...").chars().skip(1).collect::<String>());
+                s = format!("...{}", s.strip_prefix("...").unwrap_or(&s).chars().skip(1).collect::<String>());
             }
             if self.t % 1.0 < 0.55 && self.poruka.is_none() && self.faza != Faza::Kraj {
                 s.push('|');

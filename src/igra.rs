@@ -101,6 +101,8 @@ pub enum Taster {
     Izlaz,
     /// preskace pricu, ako je to dozvoljeno u podesavanjima
     Preskoci,
+    /// taster Meni na TV daljinskom
+    Meni,
     Slovo(char),
 }
 
@@ -213,6 +215,18 @@ enum Prozor {
     Mejl,
     Abaut,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TvStavka {
+    Nastavi,
+    PonoviPitanje,
+    Drustvo,
+    Mini,
+    Podesi,
+    Rezultati,
+    Ponovo,
+    Abaut,
+    Izlaz,
+}
 
 /// Tajmeri originala. Svaki je ili ugasen ili ima trenutak kada okida.
 #[derive(Clone, Copy)]
@@ -311,6 +325,12 @@ impl Istorija {
 pub struct Igra {
     /// ekran na dodir: polja su veca, a kad treba kucati pojavi se tastatura
     pub dodir: bool,
+    /// Android TV daljinski upravljac: strelice, OK i Nazad upravljaju celom igrom
+    pub daljinski: bool,
+    /// kursor na tastaturi na ekranu (red 0..4, indeks dirke u redu)
+    tast_kursor: (usize, usize),
+    /// brzi TV meni otvoren tasterom Nazad ili Meni
+    tv_meni: Option<usize>,
     /// ekran je bar dva puta siri nego visi
     pub izduzeno: bool,
     /// prazan prostor levo od platna, u merama igre
@@ -425,6 +445,9 @@ impl Igra {
         let (mini_od, op) = (kat.mini_od, Opcije::za(kat.grafika, if kat.remake { 0 } else { 4 }));
         Igra {
             dodir: false,
+            daljinski: false,
+            tast_kursor: (1, 0),
+            tv_meni: None,
             izduzeno: false,
             prazno: 0.0,
             dirka: None,
@@ -504,6 +527,102 @@ impl Igra {
         }
     }
 
+    pub fn postavi_daljinski(&mut self, da: bool) {
+        self.daljinski = da;
+        self.op.tv_rezim = da;
+        self.mini.daljinski = da;
+        self.drustvo.daljinski = da;
+    }
+    pub fn tv_meni_otvoren(&self) -> bool {
+        self.tv_meni.is_some()
+    }
+    fn tv_meni_stavke(&self) -> Vec<(TvStavka, &'static str)> {
+        let mut v = vec![(TvStavka::Nastavi, "Nastavi igru")];
+        if self.unos_ukljucen && self.panel == Panel::Pitanje && self.kat.zvuk.contains_key(&format!("N{}_P{}", self.nivo, self.oznaka())) {
+            v.push((TvStavka::PonoviPitanje, "Ponovi pitanje"));
+        }
+        if !self.kat.remake {
+            v.push((TvStavka::Drustvo, "Igraj u društvu (1–5)"));
+            v.push((TvStavka::Mini, "Mini igre"));
+        }
+        v.push((TvStavka::Podesi, "Podešavanja"));
+        v.push((TvStavka::Rezultati, "Rezultati"));
+        if self.nivo > 0 {
+            v.push((TvStavka::Ponovo, "Nova partija"));
+        }
+        v.push((TvStavka::Abaut, "O igri"));
+        v.push((TvStavka::Izlaz, "Izađi iz igre"));
+        v
+    }
+    fn otvori_tv_meni(&mut self) {
+        if self.izlazi || self.uvod > 0 || self.tv_meni.is_some() {
+            return;
+        }
+        self.tv_meni = Some(0);
+        self.prozor = None;
+        self.iskljuci(T::Najava);
+        self.stani_najavu();
+        self.javi(Dogadjaj::Pauza(self.zamrznuto()));
+        self.efekat(0);
+    }
+    fn zatvori_tv_meni(&mut self) {
+        if self.tv_meni.take().is_some() {
+            self.javi(Dogadjaj::Pauza(self.zamrznuto()));
+        }
+    }
+    fn uradi_tv_meni(&mut self, s: TvStavka) {
+        self.zatvori_tv_meni();
+        match s {
+            TvStavka::Nastavi => self.pauziraj(false),
+            TvStavka::PonoviPitanje => {
+                self.pauziraj(false);
+                self.ponovi_pitanje();
+            }
+            TvStavka::Drustvo => self.drustvo_prozor(true),
+            TvStavka::Mini => self.mini_prozor(true),
+            TvStavka::Podesi => self.podesavanja(true),
+            TvStavka::Rezultati => {
+                self.pauziraj(false);
+                self.lista = None;
+                self.prozor = Some(Prozor::Rezultati);
+            }
+            TvStavka::Ponovo => self.ponovo(),
+            TvStavka::Abaut => {
+                self.pauziraj(false);
+                self.prozor = Some(Prozor::Abaut);
+            }
+            TvStavka::Izlaz => self.izadji(),
+        }
+    }
+    fn dirke_redovi(&self) -> Vec<Vec<(ploca::Polje, Taster, &'static str)>> {
+        const RED: [&[&str]; 4] = [
+            &["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Briši"],
+            &["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Š", "Đ"],
+            &["A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ć", "Ž"],
+            &["Y", "X", "C", "V", "B", "N", "M", ",", "Razmak", "U redu"],
+        ];
+        let (x, y, w, h) = self.mesto_tastature();
+        let (k, v) = (w / 12.0, h / 4.0);
+        RED.iter()
+            .enumerate()
+            .map(|(r, red)| {
+                let mut i = 0.0;
+                red.iter()
+                    .map(|&s| {
+                        let (n, t) = match s {
+                            "Briši" => (2.0, Taster::Brisi),
+                            "Razmak" => (2.0, Taster::Razmak),
+                            "U redu" => (2.0, Taster::Potvrda),
+                            _ => (1.0, Taster::Slovo(s.chars().next().unwrap())),
+                        };
+                        let p = (x + i * k, y + r as f32 * v, n * k, v);
+                        i += n;
+                        (p, t, s)
+                    })
+                    .collect()
+            })
+            .collect()
+    }
     // ------------------------------------------------------------ vreme
 
     /// `uvod`: da li se prikazuju uvodne spice.
@@ -889,7 +1008,7 @@ impl Igra {
         self.tabla = Tabla::default();
         self.klikeri = [0; 7];
         self.kursor = None;
-        self.nad = None;
+        self.nad = if self.daljinski { Some(0) } else { None };
         (self.odgovoreno, self.tacnih, self.isteklih) = (0, 0, 0);
         self.dozvoljen_izbor = true;
         self.panel = Panel::Izbor;
@@ -1096,6 +1215,9 @@ impl Igra {
                 self.kom = 2;
                 self.panel = Panel::Izbor;
                 self.dozvoljen_izbor = true;
+                if self.daljinski {
+                    self.nad = (0..9).find(|i| self.mesta[*i].ishod.is_none());
+                }
                 return self.cekaj(Korak::BiranjePitanja, 0.5);
             }
             let s = if self.nivo == 1 { self.poeni } else { self.poeni - self.zbir[2] };
@@ -1105,7 +1227,16 @@ impl Igra {
             return self.voditelj(0x36 + a, true);
         };
         self.klikeri[b] -= 1;
-        self.kursor = Some(Kursor { mesto: None, boja: b as u8 });
+        let poc_mesto = if self.daljinski && b as u8 != PROVIDAN {
+            if self.tabla.p[2][2] == 0 {
+                Some((2, 2))
+            } else {
+                (0..25).find(|i| self.tabla.p[i / 5][i % 5] == 0).map(|i| (i % 5, i / 5))
+            }
+        } else {
+            None
+        };
+        self.kursor = Some(Kursor { mesto: poc_mesto, boja: b as u8 });
         if b as u8 == PROVIDAN {
             self.cilj = self.tabla.cilj_providnog(&mut self.r).unwrap_or((0, 0));
             self.voditelj(0x2c, true);
@@ -1276,9 +1407,9 @@ impl Igra {
 
     // ------------------------------------------------------------ tastatura na ekranu
 
-    /// Igra ceka da se nesto otkuca, a ekran je na dodir.
-    pub fn trazi_tekst(&self) -> bool {
-        if !self.dodir || self.izlazi || self.uvod > 0 || self.podesava {
+    /// Da li igra trenutno ceka unos teksta (bilo preko ugradjene ili sistemske tastature).
+    pub fn ceka_unos_teksta(&self) -> bool {
+        if self.izlazi || self.uvod > 0 || self.podesava || self.tv_meni.is_some() {
             false
         } else if self.drustvo_otvoreno {
             self.drustvo.trazi_tekst()
@@ -1287,6 +1418,39 @@ impl Igra {
         } else {
             !self.pauza && (self.pita_za_ime() || self.lista.is_none() && self.prozor.is_none() && self.unos_ukljucen)
         }
+    }
+    /// Igra ceka unos preko nase ugradjene ekran-tastature (dodir ili TV daljinski bez sistemske tastature).
+    pub fn trazi_tekst(&self) -> bool {
+        (self.dodir || self.daljinski && !self.op.sistemska_tastatura) && self.ceka_unos_teksta()
+    }
+    /// Igra u TV rezimu koristi ugradjenu Android TV sistemsku tastaturu.
+    pub fn trazi_sistemski_unos(&self) -> bool {
+        self.daljinski && self.op.sistemska_tastatura && self.ceka_unos_teksta()
+    }
+    /// Da li je aktivno tekstualno polje trenutno prazno (pa OK ponovo otvara sakrivenu Android TV tastaturu).
+    pub fn unos_prazan(&self) -> bool {
+        if let Some(ime) = self.ime_sad() {
+            ime.trim().is_empty()
+        } else if !self.drustvo_otvoreno && !self.mini_otvoren && self.unos_ukljucen {
+            self.unos.trim().is_empty()
+        } else {
+            false
+        }
+    }
+    /// Priblizno mesto aktivnog polja za unos teksta na platnu (za SDL_SetTextInputArea).
+    pub fn mesto_unosa(&self) -> Option<ploca::Polje> {
+        if !self.ceka_unos_teksta() {
+            return None;
+        }
+        let (x, y, w, h) = if self.drustvo_otvoreno {
+            (PX + 58.0, PY + 180.0, 400.0, 120.0)
+        } else if self.mini_otvoren || self.pita_za_ime() {
+            (PX + 110.0, PY + 140.0, 300.0, 90.0)
+        } else {
+            (280.0, 540.0, 440.0, 44.0)
+        };
+        let (k, a, b) = self.deo(Deo::Glavni);
+        Some((x * k + a, y * k + b, w * k, h * k))
     }
     /// Dirke zauzimaju mesto televizora: levo od table, da se pitanje sve vreme vidi.
     fn mesto_tastature(&self) -> ploca::Polje {
@@ -1300,30 +1464,7 @@ impl Igra {
         }
     }
     fn dirke(&self) -> Vec<(ploca::Polje, Taster, &'static str)> {
-        const RED: [&[&str]; 4] = [
-            &["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Briši"],
-            &["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Š", "Đ"],
-            &["A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ć", "Ž"],
-            &["Y", "X", "C", "V", "B", "N", "M", ",", "Razmak", "U redu"],
-        ];
-        let (x, y, w, h) = self.mesto_tastature();
-        let (k, v) = (w / 12.0, h / 4.0);
-        let mut o = vec![];
-        for (r, red) in RED.iter().enumerate() {
-            let mut i = 0.0;
-            for s in *red {
-                let s: &'static str = s;
-                let (n, t) = match s {
-                    "Briši" => (2.0, Taster::Brisi),
-                    "Razmak" => (2.0, Taster::Razmak),
-                    "U redu" => (2.0, Taster::Potvrda),
-                    _ => (1.0, Taster::Slovo(s.chars().next().unwrap())),
-                };
-                o.push(((x + i * k, y + r as f32 * v, n * k, v), t, s));
-                i += n;
-            }
-        }
-        o
+        self.dirke_redovi().into_iter().flatten().collect()
     }
     /// Sredina dirke, za robota iz testova.
     #[doc(hidden)]
@@ -1343,12 +1484,20 @@ impl Igra {
     fn crtaj_tastaturu(&self, o: &mut Vec<Crtez>) {
         let (x, y, w, h) = self.mesto_tastature();
         ploca::prozorcic(o, (x - 3.0, y - 3.0, w + 6.0, h + 6.0));
-        for ((a, b, c, d), t, s) in self.dirke() {
-            let p = (a + 2.0, b + 2.5, c - 4.0, d - 5.0);
-            let boja = if self.dirka == Some(t) { "R" } else if s.chars().count() > 1 { "Z" } else { "B" };
-            ploca::kucica(o, p, boja);
-            let v = if s.chars().count() > 1 { (c * 0.3).min(24.0) } else { (d * 0.5).min(c * 0.72).min(38.0) };
-            ploca::sredina(o, s, p, v, ploca::TAMNO);
+        let redovi = self.dirke_redovi();
+        let kursor = self.daljinski.then(|| (self.tast_kursor.0.min(3), self.tast_kursor.1.min(redovi[self.tast_kursor.0.min(3)].len() - 1)));
+        for (r, red) in redovi.iter().enumerate() {
+            for (k, ((a, b, c, d), t, s)) in red.iter().enumerate() {
+                let p = (a + 2.0, b + 2.5, c - 4.0, d - 5.0);
+                let fokus = kursor == Some((r, k));
+                let boja = if self.dirka == Some(*t) || fokus { "R" } else if s.chars().count() > 1 { "Z" } else { "B" };
+                ploca::kucica(o, p, boja);
+                if fokus {
+                    ploca::Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" }.okvir(o, [255, 210, 0], (*a, *b, *c, *d), 2.5);
+                }
+                let v = if s.chars().count() > 1 { (c * 0.3).min(24.0) } else { (d * 0.5).min(c * 0.72).min(38.0) };
+                ploca::sredina(o, s, p, v, ploca::TAMNO);
+            }
         }
     }
     /// Tacka na ekranu -> koordinate originala za taj deo.
@@ -1432,7 +1581,7 @@ impl Igra {
     }
     /// Glavna igra stoji dok je preko nje otvorena mini igra ili podesavanje.
     fn zamrznuto(&self) -> bool {
-        self.mini_otvoren || self.podesava || self.drustvo_otvoreno || self.pauza
+        self.mini_otvoren || self.podesava || self.drustvo_otvoreno || self.pauza || self.tv_meni.is_some()
     }
     pub fn podesavanja(&mut self, da: bool) {
         if self.izlazi || self.uvod > 0 || da == self.podesava {
@@ -1441,6 +1590,10 @@ impl Igra {
         self.mini_prozor(false);
         self.podesava = da;
         self.podesi = Default::default();
+        if da && self.daljinski {
+            self.podesi.red = Some(0);
+        }
+        self.tv_meni = None;
         self.prozor = None;
         self.iskljuci(T::Najava);
         // u igri vise igraca podesavanje ne prekida citanje pitanja
@@ -1559,7 +1712,7 @@ impl Igra {
         self.mini.u_meni();
         self.prozor = None;
         self.iskljuci(T::Najava);
-        self.javi(Dogadjaj::Pauza(da));
+        self.javi(Dogadjaj::Pauza(self.zamrznuto()));
         // pravila mini igara stoje na tabli, pa ih niko ne cita
         self.stani_najavu();
     }
@@ -1669,7 +1822,7 @@ impl Igra {
             if self.pauza && !self.podesava && !self.mini_otvoren {
                 return true;
             }
-            return if self.podesava { self.podesi.klikabilno(a - PX, b - PY) } else { self.mini.klikabilno(a - PX, b - PY) };
+            return if self.podesava { self.podesi.klikabilno(&self.op, a - PX, b - PY) } else { self.mini.klikabilno(a - PX, b - PY) };
         }
         if self.dugme_na(x, y).is_none() && (self.pita_za_ime() || self.lista.is_some()) {
             let (a, b) = self.u_delu(Deo::Glavni, x, y);
@@ -1869,7 +2022,7 @@ impl Igra {
             }
             return;
         }
-        if self.zamrznuto() && p != Dugme::Vodic {
+        if (self.podesava || self.mini_otvoren) && p != Dugme::Vodic {
             let isto = if self.podesava { Dugme::Podesi } else { Dugme::Mini };
             self.mini_prozor(false);
             self.podesavanja(false);
@@ -1885,6 +2038,7 @@ impl Igra {
             Dugme::Kraj => self.izadji(),
             Dugme::Ponovo => self.ponovo(),
             Dugme::Nagrada => {
+                self.pauziraj(false);
                 self.lista = None;
                 self.prozor = Some(Prozor::Rezultati);
             }
@@ -1893,7 +2047,10 @@ impl Igra {
                 self.lista = Some(None);
             }
             Dugme::Mejl => self.prozor = Some(Prozor::Mejl),
-            Dugme::Abaut => self.prozor = Some(Prozor::Abaut),
+            Dugme::Abaut => {
+                self.pauziraj(false);
+                self.prozor = Some(Prozor::Abaut);
+            }
             Dugme::Vodic => {
                 if self.voditelj_dokon() && !self.zamrznuto() {
                     self.voditelj(0x73, true);
@@ -1903,6 +2060,7 @@ impl Igra {
         }
     }
     fn ponovo(&mut self) {
+        self.pauziraj(false);
         self.upisi_ime();
         self.lista = None;
         self.prekini_voditelja();
@@ -1925,6 +2083,8 @@ impl Igra {
         self.drustvo_prozor(false);
         self.mini_prozor(false);
         self.podesavanja(false);
+        self.tv_meni = None;
+        self.pauza = false;
         if !self.izlazi {
             self.upisi_ime();
             self.izlazi = true;
@@ -1955,16 +2115,107 @@ impl Igra {
             let p = self.podesi.taster(&mut self.op, k);
             return self.ishod_podesavanja(p);
         }
+        if let Some(m) = self.tv_meni {
+            let stavke = self.tv_meni_stavke();
+            let n = stavke.len();
+            let m = m.min(n - 1);
+            match k {
+                Taster::Gore => {
+                    self.tv_meni = Some((m + n - 1) % n);
+                    self.efekat(0);
+                }
+                Taster::Dole => {
+                    self.tv_meni = Some((m + 1) % n);
+                    self.efekat(0);
+                }
+                Taster::Izlaz | Taster::Meni => self.zatvori_tv_meni(),
+                Taster::Potvrda | Taster::Razmak => self.uradi_tv_meni(stavke[m].0),
+                _ => {}
+            }
+            return;
+        }
+        if self.daljinski && self.trazi_tekst() {
+            let redovi = self.dirke_redovi();
+            let r = self.tast_kursor.0.min(redovi.len() - 1);
+            let c = self.tast_kursor.1.min(redovi[r].len() - 1);
+            match k {
+                Taster::Levo => {
+                    self.tast_kursor = (r, (c + redovi[r].len() - 1) % redovi[r].len());
+                    return self.efekat(0);
+                }
+                Taster::Desno => {
+                    self.tast_kursor = (r, (c + 1) % redovi[r].len());
+                    return self.efekat(0);
+                }
+                Taster::Gore | Taster::Dole => {
+                    let nr = if k == Taster::Gore { (r + redovi.len() - 1) % redovi.len() } else { (r + 1) % redovi.len() };
+                    let cx = redovi[r][c].0.0 + redovi[r][c].0.2 / 2.0;
+                    let nc = redovi[nr].iter().enumerate().min_by(|a, b| (a.1.0.0 + a.1.0.2 / 2.0 - cx).abs().total_cmp(&(b.1.0.0 + b.1.0.2 / 2.0 - cx).abs())).map_or(0, |x| x.0);
+                    self.tast_kursor = (nr, nc);
+                    return self.efekat(0);
+                }
+                Taster::Potvrda | Taster::Razmak => {
+                    let t = redovi[r][c].1;
+                    self.efekat(0);
+                    let malo = self.ime_sad().is_some_and(|i| i.chars().last().is_some_and(|ch| ch != ' '));
+                    let t = match t {
+                        Taster::Slovo(ch) if malo => Taster::Slovo(ch.to_lowercase().next().unwrap()),
+                        t => t,
+                    };
+                    return self.taster_bez_tastature(t);
+                }
+                Taster::Izlaz => {
+                    if !self.drustvo_otvoreno && !self.mini_otvoren && !self.pita_za_ime() {
+                        return self.otvori_tv_meni();
+                    }
+                    return self.taster_bez_tastature(Taster::Izlaz);
+                }
+                Taster::Meni => {
+                    if !self.drustvo_otvoreno && !self.mini_otvoren {
+                        return self.otvori_tv_meni();
+                    }
+                    return self.taster_bez_tastature(Taster::Meni);
+                }
+                _ => return self.taster_bez_tastature(k),
+            }
+        }
+        self.taster_bez_tastature(k);
+    }
+    fn taster_bez_tastature(&mut self, k: Taster) {
         if self.drustvo_otvoreno {
+            if k == Taster::Meni {
+                return self.podesavanja(true);
+            }
             let seme = self.r.br(1 << 31) as u64;
+            let k = if self.op.obrnute_strelice && self.drustvo.p.as_ref().is_some_and(|p| p.faza == crate::partija::Faza::Zadatak && p.zad().vrsta == crate::partija::Vrsta::Slozi) {
+                match k {
+                    Taster::Levo => Taster::Desno,
+                    Taster::Desno => Taster::Levo,
+                    Taster::Gore => Taster::Dole,
+                    Taster::Dole => Taster::Gore,
+                    Taster::Slovo('a' | 'A') => Taster::Slovo('d'),
+                    Taster::Slovo('d' | 'D') => Taster::Slovo('a'),
+                    Taster::Slovo('w' | 'W') => Taster::Slovo('s'),
+                    Taster::Slovo('s' | 'S') => Taster::Slovo('w'),
+                    k => k,
+                }
+            } else {
+                k
+            };
             self.drustvo.taster(k, &mut self.mini.liste, &self.kat, &self.pitanja, seme);
             return self.iz_drustva();
         }
         if self.mini_otvoren {
+            if k == Taster::Meni {
+                return self.podesavanja(true);
+            }
             let i = self.mini.taster(k);
             return self.ishod_mini(i);
         }
         if self.pauza {
+            if k == Taster::Meni && self.daljinski {
+                return self.otvori_tv_meni();
+            }
             if matches!(k, Taster::Izlaz | Taster::Potvrda | Taster::Razmak | Taster::Slovo('p' | 'P')) {
                 self.pauziraj(false);
             }
@@ -1984,11 +2235,28 @@ impl Igra {
             }
             return;
         }
-        if k == Taster::Izlaz {
-            // Esc prvo zatvara otvoren prozorcic, pa tek onda igru
-            return if self.prozor.take().is_none() { self.izadji() };
+        if let Some(p) = self.prozor {
+            match k {
+                Taster::Izlaz => self.prozor = None,
+                Taster::Potvrda | Taster::Razmak if p == Prozor::Rezultati && !self.kat.remake => {
+                    self.prozor = None;
+                    self.lista = Some(None);
+                }
+                Taster::Potvrda | Taster::Razmak => self.prozor = None,
+                _ => {}
+            }
+            return;
         }
-        if k == Taster::Preskoci {
+        if k == Taster::Meni {
+            return self.otvori_tv_meni();
+        }
+        if k == Taster::Izlaz {
+            if self.daljinski {
+                return self.otvori_tv_meni();
+            }
+            return self.izadji();
+        }
+        if k == Taster::Preskoci || self.daljinski && matches!(k, Taster::Potvrda | Taster::Razmak) && self.moze_da_preskoci() {
             return self.preskoci();
         }
         let smer = match k {
@@ -2061,8 +2329,8 @@ impl Igra {
                 }
             }
             Panel::BumBam if self.sat_radi => match k {
-                Taster::Levo | Taster::Slovo('d' | 'D' | 'y' | 'Y') => self.odgovori_bumbam(true),
-                Taster::Desno | Taster::Slovo('n' | 'N' | 'x' | 'X') => self.odgovori_bumbam(false),
+                Taster::Levo | Taster::Gore | Taster::Slovo('d' | 'D' | 'y' | 'Y') => self.odgovori_bumbam(true),
+                Taster::Desno | Taster::Dole | Taster::Slovo('n' | 'N' | 'x' | 'X') => self.odgovori_bumbam(false),
                 _ => {
                     self.voditelj(0x42, false);
                     self.kom = 7;
@@ -2220,6 +2488,19 @@ impl Igra {
             ploca::naslov(&mut v, "Pauza", (PX + 109., PY + 70., 300., 60.), 46.);
             ploca::sredina(&mut v, "Klikeri te čekaju, a sat stoji.", (PX + 59., PY + 165., 400., 30.), 22., ploca::TAMNO);
             ploca::dugme_v(&mut v, (PX + 184., PY + 240., 150., 38.), "Nastavi", 22., "ZEL");
+        }
+        if let Some(m) = self.tv_meni {
+            let stavke = self.tv_meni_stavke();
+            let m = m.min(stavke.len() - 1);
+            ploca::prozorcic(&mut v, (PX + 96., PY + 14., 326., 362.));
+            ploca::naslov(&mut v, "Meni", (PX + 116., PY + 24., 286., 34.), 28.);
+            let korak = (296.0 / stavke.len() as f32).min(36.0);
+            let h = (korak - 5.0).max(24.0);
+            for (i, (s, tekst)) in stavke.iter().enumerate() {
+                let y = PY + 68.0 + i as f32 * korak;
+                let boja = if i == m { "ZUT" } else if *s == TvStavka::Nastavi { "ZEL" } else if *s == TvStavka::Izlaz { "CRV" } else { "PLA" };
+                ploca::dugme(&mut v, (PX + 126., y, 266., h), tekst, boja);
+            }
         }
         if self.podesava {
             self.podesi.scena(&self.op, &mut v, PX, PY);

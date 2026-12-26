@@ -31,6 +31,7 @@ KlikeriS++ - nova verzija kviza Upotrebi klikere
     --podaci DIR     folder sa podacima igre, ili .apk napravljen opcijom --apk
     --cuvanje DIR    folder za rezultate i podesavanja
     --dodir          veca polja i tastatura na ekranu, za ekrane na dodir
+    --tv             upravljanje daljinskim upravljacem (Android TV)
     --apk [FAJL]     od ove, instalirane igre pravi paket za Android telefon
     --prepisi DISK DATA IZDANJE   prepisuje original sa diska ili iz .iso slike u DATA (izdanje: puna ili original)
     --pomoc          ovaj tekst
@@ -89,19 +90,28 @@ fn citaj_podesavanja(igra: &mut Igra, t: &str) {
 /// Prvo u privremeni fajl pa preimenuj: nestanak struje ne moze da pokvari rezultate.
 fn sacuvaj(f: PathBuf, sadrzaj: String) {
     let t = f.with_extension("novo");
-    let r = std::fs::create_dir_all(f.parent().unwrap()).and_then(|_| std::fs::write(&t, sadrzaj)).and_then(|_| std::fs::rename(&t, &f));
+    let dir = match f.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(p) => std::fs::create_dir_all(p),
+        None => Ok(()),
+    };
+    let r = dir.and_then(|_| std::fs::write(&t, sadrzaj)).and_then(|_| std::fs::rename(&t, &f));
     if let Err(e) = r {
         eprintln!("{} nije sacuvan: {e}", f.display());
     }
 }
 
 const TELEFON: bool = cfg!(target_os = "android");
+const TV: bool = cfg!(feature = "tv");
 /// Na Androidu program je biblioteka: SDL-ov Java deo je ucita i pozove ovo umesto main.
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn SDL_main(n: std::ffi::c_int, a: *const *const std::ffi::c_char) -> std::ffi::c_int {
     std::panic::set_hook(Box::new(|p| sdl::dnevnik(&p.to_string())));
-    let a: Vec<String> = (1..n as usize).map(|i| unsafe { std::ffi::CStr::from_ptr(*a.add(i)) }.to_string_lossy().into()).collect();
+    let a: Vec<String> = if n > 1 && !a.is_null() {
+        (1..n as usize).map(|i| unsafe { std::ffi::CStr::from_ptr(*a.add(i)) }.to_string_lossy().into()).collect()
+    } else {
+        vec![]
+    };
     if let Err(g) = pokreni(a) {
         sdl::dnevnik(&g);
         sdl::poruka(&g);
@@ -135,7 +145,7 @@ fn napravi_apk(igra: &Path, izlaz: Option<PathBuf>, napredak: impl Fn(f32) + Syn
 }
 
 fn pokreni(a: Vec<String>) -> Result<(), String> {
-    let (mut prozor, mut uvod, mut dir, mut vel, mut nacin, mut dodir) = (false, true, None, (1280, 960), None, TELEFON);
+    let (mut prozor, mut uvod, mut dir, mut vel, mut nacin, mut dodir, mut daljinski) = (false, true, None, (1280, 960), None, TELEFON && !TV, TV);
     let mut a = a.into_iter();
     while let Some(o) = a.next() {
         match o.as_str() {
@@ -145,6 +155,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
             "--podaci" => dir = a.next().map(PathBuf::from),
             "--cuvanje" => _ = a.next().map(|d| CUVANJE.set(d.into())),
             "--dodir" => dodir = true,
+            "--tv" => daljinski = true,
             "--apk" => {
                 let igra = std::env::current_exe().ok().and_then(|e| Some(e.canonicalize().ok()?.parent()?.to_path_buf())).ok_or("ne znam gde je igra")?;
                 match napravi_apk(&igra, a.next().map(PathBuf::from), |_| {}) {
@@ -157,7 +168,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 return Ok(());
             }
             "--velicina" => {
-                let v = a.next().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
+                let v = a.next().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse::<i32>().ok().filter(|v| *v > 0)?, h.parse::<i32>().ok().filter(|v| *v > 0)?))));
                 vel = v.ok_or("velicina se pise kao 1280x720")?;
                 prozor = true;
             }
@@ -196,15 +207,16 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     let mut igra = Igra::nova(kat, pitanja, ist, sada.as_secs() as i64 / 86400, seme);
     igra.mini.liste = Liste::citaj(&std::fs::read_to_string(liste()).unwrap_or_default());
     igra.mini.dan = (sada.as_secs() / 86400) as u32;
-    if TELEFON {
+    if TELEFON || daljinski {
         igra.op.prikaz = Nacin::Siroko;
     }
     citaj_podesavanja(&mut igra, &std::fs::read_to_string(podesavanja()).unwrap_or_default());
     igra.dodir = dodir;
+    igra.postavi_daljinski(daljinski);
     if let Some(n) = nacin {
         igra.op.prikaz = n;
     }
-    igra.op.ceo_ekran = TELEFON || igra.op.ceo_ekran && !prozor;
+    igra.op.ceo_ekran = TELEFON || (TV && !prozor) || igra.op.ceo_ekran && !prozor;
 
     let mut ekran = sdl::Ekran::otvori(igra.op.ceo_ekran, vel.0, vel.1)?;
     if let Some(mut s) = iz.skladiste.citaj("nova/ikona.png").and_then(|d| png::ucitaj(&d)) {
@@ -224,12 +236,19 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     let mut pre = Instant::now();
     let mut mis = (-1.0, -1.0);
     let mut staro = String::new();
+    let mut sistemski_unos = false;
+    let mut video_ime = false;
+    let mut sakrivena_ime = false;
+    let mut tastatura_dole = 0.0f32;
     loop {
         for u in ekran.ulazi() {
             match u {
                 Ulaz::Zatvori => igra.izadji(),
                 Ulaz::Velicina => {
-                    prilagodi(&mut platno, &mut igra, &ekran);
+                    if !sistemski_unos {
+                        prilagodi(&mut platno, &mut igra, &ekran);
+                    }
+                    prilagodi_prikaz(&mut platno, &mut igra, &ekran, tastatura_dole);
                     if dnevnik {
                         eprintln!("velicina {:?}", ekran.velicina());
                     }
@@ -237,6 +256,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 Ulaz::IzgubljeneTeksture => {
                     platno.zaboravi();
                     prilagodi(&mut platno, &mut igra, &ekran);
+                    prilagodi_prikaz(&mut platno, &mut igra, &ekran, tastatura_dole);
                 }
                 Ulaz::MisNapolju => {
                     mis = (-1.0, -1.0);
@@ -261,7 +281,18 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 }
                 Ulaz::BezFokusa => igra.pauziraj(true),
                 Ulaz::Fajl(_) => {}
-                Ulaz::Tekst(s) => s.chars().filter(|c| *c != ' ').for_each(|c| igra.taster(Taster::Slovo(c))),
+                Ulaz::Tekst(s) => {
+                    for ch in s.chars() {
+                        if ch == ' ' {
+                            // na Androidu sistemska tastatura salje razmak kroz TextInput umesto kroz taster 32
+                            if TELEFON && sistemski_unos {
+                                igra.taster(Taster::Razmak);
+                            }
+                        } else {
+                            igra.taster(Taster::Slovo(ch));
+                        }
+                    }
+                }
                 Ulaz::Taster(k, ctrl, alt, ponovljen) => match k {
                     1073741892 | 13 if (k != 13 || alt) && !ponovljen => igra.prebaci(1),
                     1073741882 if !ponovljen => igra.podesavanja(!igra.podesava),
@@ -273,14 +304,42 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                     1073741885 if alt => igra.izadji(),
                     9 if !alt && !ctrl && !ponovljen => igra.taster(Taster::Preskoci),
                     8 => igra.taster(Taster::Brisi),
+                    1073741904 | 1073741903 | 1073741906 | 1073741905 if TELEFON && sistemski_unos && sakrivena_ime => {
+                        // korisnik je ranije sakrio Android TV tastaturu pa je opet poziva strelicom
+                        sakrivena_ime = false;
+                        video_ime = false;
+                        ekran.tekst_unos(true, igra.mesto_unosa().map(|p| platno.na_ekran(p)));
+                    }
+                    13 | 1073741912 | 1073741943 | 1073741982 if TELEFON && sistemski_unos && sakrivena_ime && igra.unos_prazan() => {
+                        sakrivena_ime = false;
+                        video_ime = false;
+                        ekran.tekst_unos(true, igra.mesto_unosa().map(|p| platno.na_ekran(p)));
+                    }
                     1073741904 => igra.taster(Taster::Levo),
                     1073741903 => igra.taster(Taster::Desno),
                     1073741906 => igra.taster(Taster::Gore),
                     1073741905 => igra.taster(Taster::Dole),
                     _ if ponovljen || ctrl || alt => {}
-                    13 | 1073741912 => igra.taster(Taster::Potvrda),
-                    // 1073742106 je taster Nazad na telefonu
+                    // 1073741943 = SDLK_SELECT (OK na Android TV daljinskom), 1073741982 = SDLK_RETURN2
+                    13 | 1073741912 | 1073741943 | 1073741982 => igra.taster(Taster::Potvrda),
+                    // 1073742106 = SDLK_AC_BACK (Nazad na Android/TV daljinskom)
                     27 | 1073742106 => igra.taster(Taster::Izlaz),
+                    // 1073741942 = SDLK_MENU, 1073741925 = SDLK_APPLICATION
+                    1073741942 | 1073741925 => igra.taster(Taster::Meni),
+                    // Play/Pause na daljinskom: preskace pricu ili otvara pauzu/meni
+                    1073742086 | 1073742087 | 1073742095 => {
+                        if igra.moze_da_preskoci() {
+                            igra.taster(Taster::Preskoci);
+                        } else if igra.daljinski {
+                            igra.taster(Taster::Meni);
+                        } else {
+                            igra.pauziraj(!igra.pauza);
+                        }
+                    }
+                    // Kanal+ na daljinskom preskace pricu
+                    1073742084 => igra.taster(Taster::Preskoci),
+                    // cifre sa daljinskog (kad sistemski TextInput nije ukljucen)
+                    k @ 48..=57 if TELEFON && !sistemski_unos => igra.taster(Taster::Slovo(char::from(k as u8))),
                     32 => igra.taster(Taster::Razmak),
                     _ => {}
                 },
@@ -316,15 +375,66 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                     }
                     zvuk.jacine(igra.op.jacine);
                     prilagodi(&mut platno, &mut igra, &ekran);
+                    prilagodi_prikaz(&mut platno, &mut igra, &ekran, tastatura_dole);
                     sacuvaj(podesavanja(), igra.op.pisi());
                 }
                 Dogadjaj::Pauza(da) => zvuk.pauza(da),
                 Dogadjaj::Kraj => {
+                    if TELEFON && sistemski_unos {
+                        ekran.tekst_unos(false, None);
+                    }
                     drop(zvucnik);
                     sdl::ugasi();
                     return Ok(());
                 }
             }
+        }
+        // sistemska Android TV tastatura: otvara/zatvara IME i prilagodjava ceo raspored iznad nje
+        let treba_ime = igra.trazi_sistemski_unos();
+        if treba_ime != sistemski_unos {
+            sistemski_unos = treba_ime;
+            video_ime = false;
+            sakrivena_ime = false;
+            if TELEFON {
+                let (ew, eh) = ekran.velicina();
+                let oblast = treba_ime.then(|| {
+                    let h_vrh = (eh as f32 * 0.58).round();
+                    sdl::Okvir { x: ew as f32 * 0.25, y: h_vrh - 56.0, w: ew as f32 * 0.5, h: 48.0 }
+                });
+                ekran.tekst_unos(treba_ime, oblast);
+            }
+        }
+        if TELEFON && sistemski_unos {
+            if ekran.ekran_tastatura_vidljiva() {
+                video_ime = true;
+                sakrivena_ime = false;
+            } else if video_ime {
+                sakrivena_ime = true;
+            }
+        }
+        let (ew, eh) = ekran.velicina();
+        let cilj_dole = if sistemski_unos && !sakrivena_ime {
+            let inset = ekran.bezbedno_dole();
+            if inset >= eh as f32 * 0.12 {
+                inset
+            } else if ew as f32 >= eh as f32 * 2.1 {
+                // Android adjustResize je vec smanjio visinu prozora iznad tastature
+                0.0
+            } else {
+                (eh as f32 * 0.42).round()
+            }
+        } else {
+            0.0
+        };
+        let pre_dole = tastatura_dole;
+        if (cilj_dole - tastatura_dole).abs() < 1.0 {
+            tastatura_dole = cilj_dole;
+        } else {
+            let korak = (dt as f32 * 14.0).min(1.0);
+            tastatura_dole += (cilj_dole - tastatura_dole) * korak;
+        }
+        if (tastatura_dole - pre_dole).abs() > 0.01 {
+            prilagodi_prikaz(&mut platno, &mut igra, &ekran, tastatura_dole);
         }
         if dnevnik {
             let s = igra.opis();
@@ -348,6 +458,13 @@ fn prilagodi(platno: &mut crtanje::Platno, igra: &mut Igra, e: &sdl::Ekran) {
     let (w, h) = e.velicina();
     igra.ekran(w, h);
     platno.prilagodi(e, igra.op.prikaz, igra.platno(), igra.op.grafika);
+}
+
+fn prilagodi_prikaz(platno: &mut crtanje::Platno, igra: &mut Igra, e: &sdl::Ekran, dole: f32) {
+    let (w, h) = e.velicina();
+    let h_vrh = (h as f32 - dole).round().max(160.0) as i32;
+    igra.ekran(w, h_vrh);
+    platno.postavi_prikaz(e, igra.op.prikaz, igra.platno(), dole);
 }
 
 fn snimi_ekran(e: &sdl::Ekran) {

@@ -19,7 +19,7 @@ impl Skladiste {
             let mut f = File::open(p).ok().filter(|_| p.is_file())?;
             let (mut fajlovi, mut folderi) = (HashMap::new(), HashMap::<String, Vec<String>>::new());
             for u in zip::spisak(&mut f)?.0 {
-                let Some(ime) = u.ime.strip_prefix(U_PAKETU).filter(|_| u.metod == 0) else { continue };
+                let Some(ime) = u.ime.strip_prefix(U_PAKETU).filter(|i| u.metod == 0 && !i.ends_with('/')) else { continue };
                 // svaki folder na putu zna sta je u njemu
                 let mut deo = ime;
                 while let Some((d, i)) = deo.rsplit_once('/') {

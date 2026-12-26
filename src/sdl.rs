@@ -12,6 +12,14 @@ pub struct Okvir {
     pub h: f32,
 }
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct RectI {
+    x: c_int,
+    y: c_int,
+    w: c_int,
+    h: c_int,
+}
+#[repr(C)]
 struct Zvucni {
     format: u32,
     kanala: c_int,
@@ -64,6 +72,10 @@ extern "C" {
     fn SDL_SaveBMP(s: P, f: *const c_char) -> bool;
     fn SDL_PollEvent(e: *mut u8) -> bool;
     fn SDL_StartTextInput(w: P) -> bool;
+    fn SDL_StopTextInput(w: P) -> bool;
+    fn SDL_SetTextInputArea(w: P, r: *const RectI, cursor: c_int) -> bool;
+    fn SDL_ScreenKeyboardShown(w: P) -> bool;
+    fn SDL_GetRenderSafeArea(r: P, rect: *mut RectI) -> bool;
     fn SDL_GetClipboardText() -> *mut c_char;
     fn SDL_free(p: P);
     fn SDL_ShowOpenFileDialog(cb: Izabrano, u: P, w: P, f: *const Vrsta, n: c_int, gde: *const c_char, vise: bool);
@@ -224,6 +236,34 @@ impl Ekran {
         unsafe { SDL_GetRenderOutputSize(self.r, &mut w, &mut h) };
         (w.max(1), h.max(1))
     }
+    /// Ukljucuje ili gasi sistemsku ekran-tastaturu (Android TV IME) i zadaje oblast polja za unos.
+    pub fn tekst_unos(&self, da: bool, oblast: Option<Okvir>) {
+        unsafe {
+            if da {
+                if let Some(o) = oblast {
+                    let r = RectI { x: o.x.round() as c_int, y: o.y.round() as c_int, w: o.w.round().max(1.0) as c_int, h: o.h.round().max(1.0) as c_int };
+                    SDL_SetTextInputArea(self.prozor, &r, 0);
+                }
+                SDL_StartTextInput(self.prozor);
+            } else {
+                SDL_StopTextInput(self.prozor);
+            }
+        }
+    }
+    /// Da li Android trenutno prikazuje sistemsku tastaturu na ekranu.
+    pub fn ekran_tastatura_vidljiva(&self) -> bool {
+        unsafe { SDL_ScreenKeyboardShown(self.prozor) }
+    }
+    /// Koliko piksela pri dnu ekrana zauzima sistemski element (npr. Android TV tastatura), po SDL safe area.
+    pub fn bezbedno_dole(&self) -> f32 {
+        let (_, h) = self.velicina();
+        let mut r = RectI::default();
+        if unsafe { SDL_GetRenderSafeArea(self.r, &mut r) } && r.h > 0 {
+            (h - (r.y + r.h)).max(0) as f32
+        } else {
+            0.0
+        }
+    }
     pub fn pokazi_ruku(&mut self, da: bool) {
         if da != self.kursor_ruka {
             self.kursor_ruka = da;
@@ -305,7 +345,7 @@ impl Ekran {
             let xy = || (f(28) / pw.max(1) as f32, f(32) / ph.max(1) as f32);
             match u32_(0) {
                 256 | 257 | 528 => o.push(Ulaz::Zatvori),
-                519 | 532 => o.push(Ulaz::Velicina),
+                519 | 532 | 533 => o.push(Ulaz::Velicina),
                 // 259: telefon sklanja igru sa ekrana
                 527 | 259 => o.push(Ulaz::BezFokusa),
                 525 => o.push(Ulaz::MisNapolju),
@@ -315,7 +355,9 @@ impl Ekran {
                 }
                 771 => {
                     let p = usize::from_ne_bytes(e.0[24..32].try_into().unwrap()) as *const c_char;
-                    o.push(Ulaz::Tekst(tekst(p)));
+                    if !p.is_null() {
+                        o.push(Ulaz::Tekst(tekst(p)));
+                    }
                 }
                 1024 => o.push(Ulaz::Mis(xy().0, xy().1)),
                 1025 if e.0[24] == 1 => o.push(Ulaz::Pritisak(xy().0, xy().1)),

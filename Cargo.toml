@@ -7,6 +7,9 @@ description = "KlikeriS++ - nova verzija kviza Upotrebi klikere za Linux i Windo
 # Namerno prazno: igra ne koristi nijedan spoljni crate.
 [dependencies]
 
+[features]
+tv = []
+
 [profile.release]
 opt-level = 3
 lto = "fat"

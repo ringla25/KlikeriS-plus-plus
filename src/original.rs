@@ -186,6 +186,9 @@ impl Iso {
                 i = (i / 2048 + 1) * 2048;
                 continue;
             }
+            if n < 34 || i + n > d.len() {
+                return None;
+            }
             let k = d[i + 32] as usize;
             let z = d.get(i + 33..i + 33 + k)?;
             let t = if self.joliet { String::from_utf16_lossy(&z.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>()) } else { String::from_utf8_lossy(z).into() };

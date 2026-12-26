@@ -16,6 +16,10 @@ pub struct Opcije {
     pub preskoci: bool,
     pub obrnute_strelice: bool,
     pub spice: bool,
+    /// u TV rezimu koristi sistemsku Android TV tastaturu umesto ugradjene ekran-tastature
+    pub sistemska_tastatura: bool,
+    /// da li je igra u TV rezimu (prikazuje opciju za tastaturu); ne upisuje se
+    pub tv_rezim: bool,
     /// najveci izbor kvaliteta koji ova instalacija ima; ne upisuje se
     pub grafika_do: u8,
     /// jacina muzike pre nego sto je korisnik promeni: u originalu je nije bilo
@@ -23,16 +27,45 @@ pub struct Opcije {
 }
 impl Default for Opcije {
     fn default() -> Self {
-        Opcije { prikaz: Nacin::Original, ceo_ekran: true, crt: 1, grafika: 2, jacine: [10, 10, 4], preskoci: false, obrnute_strelice: false, spice: true, grafika_do: 2, muzika_na_pocetku: 4 }
+        Opcije {
+            prikaz: Nacin::Original,
+            ceo_ekran: true,
+            crt: 1,
+            grafika: 2,
+            jacine: [10, 10, 4],
+            preskoci: false,
+            obrnute_strelice: false,
+            spice: true,
+            sistemska_tastatura: false,
+            tv_rezim: false,
+            grafika_do: 2,
+            muzika_na_pocetku: 4,
+        }
     }
 }
 impl Opcije {
     pub fn za(grafika_do: u8, muzika: u8) -> Opcije {
         Opcije { grafika_do, muzika_na_pocetku: muzika, jacine: [10, 10, muzika], ..Opcije::default() }
     }
+    pub fn redova(&self) -> usize {
+        if self.tv_rezim { REDOVA_TV } else { REDOVA }
+    }
 }
 const REDOVA: usize = 10;
-const NAZIVI: [&str; REDOVA] = ["Izgled slike", "Ceo ekran", "Slika starog televizora", "Kvalitet slika", "Jačina glasa", "Jačina efekata", "Jačina muzike", "Dugme Preskoči", "Obrnute strelice u slagalici", "Uvodne špice"];
+const REDOVA_TV: usize = 11;
+const NAZIVI: [&str; REDOVA_TV] = [
+    "Izgled slike",
+    "Ceo ekran",
+    "Slika starog televizora",
+    "Kvalitet slika",
+    "Jačina glasa",
+    "Jačina efekata",
+    "Jačina muzike",
+    "Dugme Preskoči",
+    "Obrnute strelice u slagalici",
+    "Uvodne špice",
+    "Tastatura na TV",
+];
 const PRIKAZI: [&str; 3] = ["Original", "Razvučeno", "Široko"];
 const CRT: [&str; VRSTA as usize] = ["Isključeno", "Blago", "Trinitron", "Stari televizor", "Studijski monitor", "Loša antena", "VHS kaseta"];
 const Y0: f32 = 66.0;
@@ -62,9 +95,13 @@ pub struct Tabla {
 fn u((a, b, w, h): (f32, f32, f32, f32), x: f32, y: f32) -> bool {
     x >= a && x < a + w && y >= b && y < b + h
 }
-fn red_na(x: f32, y: f32) -> Option<usize> {
-    let r = (y - Y0) / KORAK;
-    ((40.0..484.0).contains(&x) && (0.0..REDOVA as f32).contains(&r)).then_some(r as usize)
+fn mere_redova(tv: bool) -> (f32, f32, f32) {
+    if tv { (60.0, 23.0, 21.5) } else { (Y0, KORAK, VH) }
+}
+fn red_na(o: &Opcije, x: f32, y: f32) -> Option<usize> {
+    let (y0, korak, _) = mere_redova(o.tv_rezim);
+    let r = (y - y0) / korak;
+    ((40.0..484.0).contains(&x) && (0.0..o.redova() as f32).contains(&r)).then_some(r as usize)
 }
 impl Opcije {
     pub fn citaj(&mut self, kljuc: &str, v: &str) {
@@ -85,14 +122,22 @@ impl Opcije {
             "preskoci" => self.preskoci = da,
             "obrnute_strelice" => self.obrnute_strelice = da,
             "spice" => self.spice = da,
+            "sistemska_tastatura" => self.sistemska_tastatura = da,
             _ => {}
         }
     }
     pub fn pisi(&self) -> String {
         let [g, e, m] = self.jacine;
         format!(
-            "prikaz {}\nceo_ekran {}\ncrt {}\ngrafika {}\nglas {g}\nefekti {e}\nmuzika {m}\npreskoci {}\nobrnute_strelice {}\nspice {}\n",
-            self.prikaz.ime(), self.ceo_ekran as u8, self.crt, self.grafika, self.preskoci as u8, self.obrnute_strelice as u8, self.spice as u8
+            "prikaz {}\nceo_ekran {}\ncrt {}\ngrafika {}\nglas {g}\nefekti {e}\nmuzika {m}\npreskoci {}\nobrnute_strelice {}\nspice {}\nsistemska_tastatura {}\n",
+            self.prikaz.ime(),
+            self.ceo_ekran as u8,
+            self.crt,
+            self.grafika,
+            self.preskoci as u8,
+            self.obrnute_strelice as u8,
+            self.spice as u8,
+            self.sistemska_tastatura as u8
         )
     }
     pub fn pomeri(&mut self, red: usize, smer: i32) -> Promena {
@@ -112,6 +157,7 @@ impl Opcije {
             7 => self.preskoci ^= true,
             8 => self.obrnute_strelice ^= true,
             9 => self.spice ^= true,
+            10 if self.tv_rezim => self.sistemska_tastatura ^= true,
             _ => return Promena::Nista,
         }
         Promena::Red(red)
@@ -122,14 +168,14 @@ impl Opcije {
     }
 }
 impl Tabla {
-    pub fn klikabilno(&self, x: f32, y: f32) -> bool {
-        u(POCETNA, x, y) || u(ZATVORI, x, y) || red_na(x, y).is_some()
+    pub fn klikabilno(&self, o: &Opcije, x: f32, y: f32) -> bool {
+        u(POCETNA, x, y) || u(ZATVORI, x, y) || red_na(o, x, y).is_some()
     }
     pub fn mis(&mut self, o: &mut Opcije, x: f32, y: f32) -> Promena {
         if let Some(r) = self.vuce {
             return o.klizac(r, x);
         }
-        self.red = red_na(x, y);
+        self.red = red_na(o, x, y);
         Promena::Nista
     }
     pub fn klik(&mut self, o: &mut Opcije, x: f32, y: f32) -> Promena {
@@ -137,10 +183,12 @@ impl Tabla {
             return Promena::Zatvori;
         }
         if u(POCETNA, x, y) {
+            let tv = o.tv_rezim;
             *o = Opcije::za(o.grafika_do, o.muzika_na_pocetku);
+            o.tv_rezim = tv;
             return Promena::Sve;
         }
-        match red_na(x, y) {
+        match red_na(o, x, y) {
             Some(r @ 4..=6) if x >= KX - 12.0 => {
                 self.vuce = Some(r);
                 o.klizac(r, x)
@@ -154,10 +202,11 @@ impl Tabla {
     }
     pub fn taster(&mut self, o: &mut Opcije, t: Taster) -> Promena {
         let r = self.red;
+        let n = o.redova();
         match t {
             Taster::Izlaz => return Promena::Zatvori,
-            Taster::Dole => self.red = Some(r.map_or(0, |r| (r + 1) % REDOVA)),
-            Taster::Gore => self.red = Some(r.map_or(REDOVA - 1, |r| (r + REDOVA - 1) % REDOVA)),
+            Taster::Dole => self.red = Some(r.map_or(0, |r| (r + 1) % n)),
+            Taster::Gore => self.red = Some(r.map_or(n - 1, |r| (r + n - 1) % n)),
             Taster::Levo => return r.map_or(Promena::Nista, |r| o.pomeri(r, -1)),
             Taster::Desno | Taster::Potvrda | Taster::Razmak => return r.map_or(Promena::Nista, |r| o.pomeri(r, 1)),
             _ => {}
@@ -167,9 +216,10 @@ impl Tabla {
     pub fn scena(&self, o: &Opcije, v: &mut Vec<Crtez>, px: f32, py: f32) {
         let mut l = vec![Crtez::Slika("MINI_PRAZNA".into(), 0.0, 0.0, 518.0, 390.0, CELA)];
         naslov(&mut l, "Podešavanja", (100.0, 24.0, 318.0, 36.0), 27.0);
-        for (r, ime) in NAZIVI.iter().enumerate() {
-            let y = Y0 + KORAK * r as f32;
-            natpis(&mut l, ime, 48.0, y + 1.5, 17.5, if self.red == Some(r) { CRV } else { LJUB });
+        let (y0, korak, vh) = mere_redova(o.tv_rezim);
+        for (r, ime) in NAZIVI[..o.redova()].iter().enumerate() {
+            let y = y0 + korak * r as f32;
+            natpis(&mut l, ime, 48.0, y + 1.5, if o.tv_rezim { 16.5 } else { 17.5 }, if self.red == Some(r) { CRV } else { LJUB });
             let da = |d: bool| if d { "Da" } else { "Ne" };
             let t = match r {
                 0 => PRIKAZI[o.prikaz as usize],
@@ -184,6 +234,7 @@ impl Tabla {
                 7 => da(o.preskoci),
                 8 => da(o.obrnute_strelice),
                 9 => da(o.spice),
+                10 => if o.sistemska_tastatura { "Android TV" } else { "Ugrađena" },
                 _ => {
                     let j = o.jacine[r - 4] as f32 / 10.0;
                     // klizac: uze i kliker na njemu
@@ -194,7 +245,7 @@ impl Tabla {
                 }
             };
             let boja = if self.red == Some(r) { "ZUT" } else if t == "Ne" || t == "Isključeno" { "SIV" } else { "ZEL" };
-            dugme(&mut l, (VX, y, VW, VH), t, boja);
+            dugme(&mut l, (VX, y, VW, vh), t, boja);
         }
         dugme(&mut l, POCETNA, "Vrati početno", "ZUT");
         dugme(&mut l, ZATVORI, "Zatvori", "PLA");
@@ -210,7 +261,18 @@ mod testovi {
     use super::*;
     #[test]
     fn upis_i_citanje_su_isti() {
-        let o = Opcije { prikaz: Nacin::Siroko, ceo_ekran: false, crt: 2, grafika: 0, spice: false, jacine: [3, 0, 10], preskoci: true, obrnute_strelice: true, ..Opcije::default() };
+        let o = Opcije {
+            prikaz: Nacin::Siroko,
+            ceo_ekran: false,
+            crt: 2,
+            grafika: 0,
+            spice: false,
+            jacine: [3, 0, 10],
+            preskoci: true,
+            obrnute_strelice: true,
+            sistemska_tastatura: true,
+            ..Opcije::default()
+        };
         let mut n = Opcije::default();
         o.pisi().lines().for_each(|l| n.citaj(l.split_once(' ').unwrap().0, l.split_once(' ').unwrap().1));
         assert_eq!(n, o);
@@ -218,6 +280,21 @@ mod testovi {
             n.citaj(k, v);
         }
         assert_eq!((n.jacine, n.crt, n.prikaz), ([10, 0, 10], VRSTA - 1, Nacin::Original));
+    }
+    #[test]
+    fn tv_tastatura_opcija() {
+        let mut o = Opcije { tv_rezim: false, ..Opcije::default() };
+        assert_eq!(o.redova(), 10);
+        assert_eq!(o.pomeri(10, 1), Promena::Nista);
+        o.tv_rezim = true;
+        assert_eq!(o.redova(), 11);
+        let mut t = Tabla { red: Some(0), vuce: None };
+        t.taster(&mut o, Taster::Gore);
+        assert_eq!(t.red, Some(10));
+        assert_eq!(t.taster(&mut o, Taster::Potvrda), Promena::Red(10));
+        assert!(o.sistemska_tastatura);
+        assert_eq!(t.klik(&mut o, POCETNA.0 + 10.0, POCETNA.1 + 10.0), Promena::Sve);
+        assert!(!o.sistemska_tastatura && o.tv_rezim);
     }
     #[test]
     fn klizac_se_vuce_i_van_reda() {

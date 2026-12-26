@@ -56,7 +56,12 @@ pub enum Prekid {
 pub struct Drustvo {
     pub igraci: Vec<(String, u8)>,
     pub duzina: usize,
+    pub daljinski: bool,
     fokus: Option<usize>,
+    /// izabrano dugme u meniju ili prozorcicu, za TV daljinski
+    meni_fokus: Option<usize>,
+    izbor_polje: Option<usize>,
+    dugme_fokus: usize,
     pub p: Option<Partija>,
     pub prekid: Option<Prekid>,
     pub javlja: Vec<Dogadjaj>,
@@ -77,7 +82,7 @@ pub struct Drustvo {
 impl Default for Drustvo {
     fn default() -> Self {
         Drustvo {
-            igraci: vec![(String::new(), 1), (String::new(), 2)], duzina: 5, fokus: None, p: None, prekid: None, javlja: vec![], zatvori: false, dan: 0, nad: (-1.0, -1.0), t: 0.0, ms: 0.0,
+            igraci: vec![(String::new(), 1), (String::new(), 2)], duzina: 5, daljinski: false, fokus: None, meni_fokus: None, izbor_polje: None, dugme_fokus: 0, p: None, prekid: None, javlja: vec![], zatvori: false, dan: 0, nad: (-1.0, -1.0), t: 0.0, ms: 0.0,
             gleda: 0.0, tabla: false, kursor: (2, 2), upis: None, lista: None, uzvika: 0,
         }
     }
@@ -113,6 +118,9 @@ impl Drustvo {
     pub fn otvori(&mut self, l: &Liste) {
         if self.p.is_none() {
             self.ucitaj(l);
+            if self.daljinski {
+                self.meni_fokus = self.dugmad_menija().iter().position(|q| q.a == Akcija::Pocni);
+            }
         }
         (self.zatvori, self.prekid) = (false, None);
     }
@@ -121,6 +129,9 @@ impl Drustvo {
         let traje = self.p.as_ref().is_some_and(|p| p.faza != Faza::Kraj && p.faza != Faza::Redosled);
         if traje && self.prekid != Some(sta) {
             self.prekid = Some(sta);
+            let u_zadatku = self.daljinski && self.p.as_ref().is_some_and(|p| p.faza == Faza::Zadatak);
+            // fokus uvek pocinje na bezbednom "Nastavi igru"
+            self.dugme_fokus = if u_zadatku { 0 } else { 1 };
         } else {
             self.napusti(sta);
         }
@@ -128,6 +139,9 @@ impl Drustvo {
     fn napusti(&mut self, sta: Prekid) {
         self.javlja.push(Dogadjaj::StaniNajavu);
         (self.p, self.prekid, self.upis, self.lista, self.gleda, self.tabla) = (None, None, None, None, 0.0, false);
+        if self.daljinski {
+            self.meni_fokus = self.dugmad_menija().iter().position(|q| q.a == Akcija::Pocni);
+        }
         self.zatvori = sta == Prekid::Izlaz;
     }
     fn pocni(&mut self, l: &mut Liste, kat: &Katalog, pitanja: &[Pitanje], seme: u64) {
@@ -160,6 +174,10 @@ impl Drustvo {
         }
         if p.faza != pre {
             self.tabla = false;
+            self.dugme_fokus = 0;
+            if p.faza == Faza::Izbor && self.daljinski {
+                self.izbor_polje = p.polja.iter().position(|z| !z.otvoreno);
+            }
             // ko je upravo stavio poslednji kliker, treba i da vidi sta je dobio
             if matches!(pre, Faza::Postavlja | Faza::Ishod) && matches!(p.faza, Faza::Izbor | Faza::Kraj) {
                 self.gleda = 1.8;
@@ -205,6 +223,14 @@ impl Drustvo {
 
     fn dugmad(&self) -> Vec<Dugme> {
         if self.prekid.is_some() {
+            let u_zadatku = self.daljinski && self.p.as_ref().is_some_and(|p| p.faza == Faza::Zadatak);
+            if u_zadatku {
+                return vec![
+                    d((130.0, 200.0, 242.0, 28.0), "Nastavi igru", "ZEL", Akcija::Ostani),
+                    d((130.0, 234.0, 242.0, 28.0), "Odustani od zadatka", "NAR", Akcija::Odustani),
+                    d((130.0, 268.0, 242.0, 28.0), "Prekini partiju", "CRV", Akcija::Napusti),
+                ];
+            }
             return vec![d((130.0, 208.0, 110.0, 30.0), "Prekini", "CRV", Akcija::Napusti), d((262.0, 208.0, 110.0, 30.0), "Nastavi igru", "ZEL", Akcija::Ostani)];
         }
         if self.upis.is_some() {
@@ -374,8 +400,35 @@ impl Drustvo {
     pub fn taster(&mut self, t: Taster, l: &mut Liste, kat: &Katalog, pitanja: &[Pitanje], seme: u64) {
         let potvrda = matches!(t, Taster::Potvrda);
         if self.prekid.is_some() {
-            if t == Taster::Izlaz || potvrda {
+            if t == Taster::Izlaz {
                 self.prekid = None;
+                return;
+            }
+            if !self.daljinski {
+                if potvrda {
+                    self.prekid = None;
+                }
+                return;
+            }
+            let dugmad = self.dugmad();
+            let n = dugmad.len();
+            let idx = self.dugme_fokus.min(n - 1);
+            match t {
+                Taster::Gore | Taster::Levo => {
+                    self.dugme_fokus = (idx + n - 1) % n;
+                    self.javlja.push(Dogadjaj::Efekat(11));
+                }
+                Taster::Dole | Taster::Desno => {
+                    self.dugme_fokus = (idx + 1) % n;
+                    self.javlja.push(Dogadjaj::Efekat(11));
+                }
+                Taster::Potvrda | Taster::Razmak => {
+                    let a = dugmad[idx].a;
+                    self.javlja.push(Dogadjaj::Efekat(11));
+                    self.uradi(a, l, kat, pitanja, seme);
+                    self.prekid = None;
+                }
+                _ => {}
             }
             return;
         }
@@ -388,9 +441,17 @@ impl Drustvo {
             return;
         }
         if self.lista.is_some() {
-            if t == Taster::Izlaz || potvrda {
+            if t == Taster::Izlaz || potvrda || t == Taster::Razmak {
                 self.lista = None;
             }
+            return;
+        }
+        if self.daljinski && self.p.is_none() && self.fokus.is_some() && matches!(t, Taster::Izlaz | Taster::Potvrda) {
+            self.fokus = None;
+            return;
+        }
+        if self.daljinski && self.tabla && matches!(t, Taster::Izlaz | Taster::Potvrda | Taster::Razmak) {
+            self.tabla = false;
             return;
         }
         if t == Taster::Izlaz {
@@ -403,6 +464,34 @@ impl Drustvo {
             return;
         }
         let Some(p) = &self.p else {
+            if self.daljinski && self.fokus.is_none() {
+                let dugmad = self.dugmad_menija();
+                let polja: Vec<(usize, Polje)> = dugmad.iter().enumerate().map(|(i, q)| (i, q.p)).collect();
+                match t {
+                    Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                        let (dx, dy) = match t {
+                            Taster::Levo => (-1.0, 0.0),
+                            Taster::Desno => (1.0, 0.0),
+                            Taster::Gore => (0.0, -1.0),
+                            _ => (0.0, 1.0),
+                        };
+                        self.meni_fokus = pomeri_fokus(&polja, self.meni_fokus, dx, dy);
+                        self.javlja.push(Dogadjaj::Efekat(11));
+                    }
+                    Taster::Potvrda | Taster::Razmak => {
+                        let idx = self.meni_fokus.filter(|i| *i < dugmad.len()).or_else(|| dugmad.iter().position(|q| q.a == Akcija::Pocni)).unwrap_or(0);
+                        let a = dugmad[idx].a;
+                        self.javlja.push(Dogadjaj::Efekat(11));
+                        self.uradi(a, l, kat, pitanja, seme);
+                        let nova_len = self.dugmad_menija().len();
+                        if let Some(m) = &mut self.meni_fokus {
+                            *m = (*m).min(nova_len.saturating_sub(1));
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
             return match (self.fokus, t) {
                 (_, Taster::Gore) => self.fokus = Some(self.fokus.map_or(0, |f| f.max(1) - 1)),
                 (_, Taster::Dole | Taster::Preskoci) => self.fokus = Some(self.fokus.map_or(0, |f| (f + 1) % self.igraci.len())),
@@ -413,11 +502,60 @@ impl Drustvo {
             };
         };
         match p.faza {
+            Faza::Izbor if self.daljinski => {
+                let (k, _, w, h) = Self::resetka(p.polja.len());
+                let mut polja: Vec<(usize, Polje)> = p
+                    .polja
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, z)| !z.otvoreno)
+                    .map(|(i, _)| (i, (BROJEVI.0 + w * (i % k) as f32, BROJEVI.1 + h * (i / k) as f32, w, h)))
+                    .collect();
+                polja.push((usize::MAX, (388.0, 13.0, 94.0, 24.0)));
+                match t {
+                    Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                        let (dx, dy) = match t {
+                            Taster::Levo => (-1.0, 0.0),
+                            Taster::Desno => (1.0, 0.0),
+                            Taster::Gore => (0.0, -1.0),
+                            _ => (0.0, 1.0),
+                        };
+                        self.izbor_polje = pomeri_fokus(&polja, self.izbor_polje, dx, dy);
+                        self.javlja.push(Dogadjaj::Efekat(11));
+                    }
+                    Taster::Potvrda | Taster::Razmak => {
+                        let iz = self.izbor_polje.filter(|i| polja.iter().any(|(x, _)| x == i)).or_else(|| polja.first().map(|x| x.0));
+                        match iz {
+                            Some(usize::MAX) => self.tabla = !self.tabla,
+                            Some(i) => {
+                                self.javlja.push(Dogadjaj::Efekat(11));
+                                self.posalji(Poruka::Polje(i));
+                            }
+                            None => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
             Faza::Zadatak => _ = self.posalji(Poruka::Taster(t)),
-            Faza::Redosled | Faza::Najava | Faza::Ishod if potvrda => _ = self.posalji(Poruka::Dalje),
-            Faza::Nudi if potvrda => _ = self.posalji(Poruka::Pokusaj),
-            Faza::Nudi if t == Taster::Preskoci => _ = self.posalji(Poruka::Preskoci),
-            Faza::Kraj if potvrda => self.napusti(Prekid::Nova),
+            Faza::Redosled | Faza::Najava | Faza::Ishod if potvrda || t == Taster::Razmak => _ = self.posalji(Poruka::Dalje),
+            Faza::Nudi => match t {
+                Taster::Levo | Taster::Desno if self.daljinski => {
+                    self.dugme_fokus ^= 1;
+                    self.javlja.push(Dogadjaj::Efekat(11));
+                }
+                Taster::Potvrda | Taster::Razmak => _ = self.posalji(if self.daljinski && self.dugme_fokus == 1 { Poruka::Preskoci } else { Poruka::Pokusaj }),
+                Taster::Preskoci => _ = self.posalji(Poruka::Preskoci),
+                _ => {}
+            },
+            Faza::Kraj => match t {
+                Taster::Levo | Taster::Desno if self.daljinski => {
+                    self.dugme_fokus ^= 1;
+                    self.javlja.push(Dogadjaj::Efekat(11));
+                }
+                Taster::Potvrda | Taster::Razmak => self.napusti(if self.daljinski && self.dugme_fokus == 1 { Prekid::Izlaz } else { Prekid::Nova }),
+                _ => {}
+            },
             Faza::Postavlja => {
                 let n = p.mreza.n;
                 let (x, y) = self.kursor;
@@ -515,7 +653,7 @@ impl Drustvo {
             sl(&mut o, format!("MP_SEM_{}", SLOVO[*boja as usize]), x, y, 190.0 * k, 102.0 * k);
             sredina(&mut o, ime, (x + 34.0 * k, y + 4.0 * k, 118.0 * k, 19.0 * k), 17.5 * k, [40, 20, 60]);
             for (j, c) in [100, 10, 1].into_iter().enumerate() {
-                let c = (bod.max(&0) / c % 10) as f32;
+                let c = ((*bod).clamp(0, 999) / c % 10) as f32;
                 o.push(Crtez::Slika("CIFRE".into(), x + (41.0 + 36.0 * j as f32) * k, y + 35.0 * k, 36.0 * k, 40.0 * k, [c / 10.0, 0.04, (c + 1.0) / 10.0, 0.96]));
             }
         }
@@ -590,13 +728,32 @@ impl Drustvo {
             crtaj_listu(&mut o, &format!("Jedan igrač, zadataka: {}", self.duzina), Mera::Bodovi, l.lista(&self.kljuc()), m);
         }
         if self.prekid.is_some() {
-            prozorcic(&mut o, (104.0, 130.0, 294.0, 124.0));
-            naslov(&mut o, "Da prekinemo partiju?", (114.0, 139.0, 274.0, 32.0), 25.0);
-            sredina(&mut o, "Dosadašnji bodovi se neće sačuvati.", (114.0, 172.0, 274.0, 24.0), 17.0, LJUB);
+            let u_zadatku = self.daljinski && self.p.as_ref().is_some_and(|p| p.faza == Faza::Zadatak);
+            prozorcic(&mut o, if u_zadatku { (104.0, 120.0, 294.0, 190.0) } else { (104.0, 130.0, 294.0, 124.0) });
+            naslov(&mut o, if u_zadatku { "Pauza zadatka" } else { "Da prekinemo partiju?" }, (114.0, 132.0, 274.0, 32.0), 25.0);
+            sredina(&mut o, if u_zadatku { "Izaberi šta želiš da uradiš." } else { "Dosadašnji bodovi se neće sačuvati." }, (114.0, 166.0, 274.0, 24.0), 17.0, LJUB);
         }
-        for q in self.dugmad().iter().filter(|q| !q.boja.is_empty()) {
-            let ispod = u(q.p, self.nad.0, self.nad.1);
-            dugme(&mut o, q.p, &q.t, if ispod && q.boja != "ZUT" { "ZUT" } else { q.boja });
+        let dugmad = self.dugmad();
+        let fokus_idx = if !self.daljinski {
+            None
+        } else if self.prekid.is_some() || self.p.as_ref().is_some_and(|p| matches!(p.faza, Faza::Nudi | Faza::Kraj)) {
+            Some(self.dugme_fokus.min(dugmad.len().saturating_sub(1)))
+        } else if self.p.is_none() && self.fokus.is_none() && self.upis.is_none() && self.lista.is_none() {
+            self.meni_fokus.filter(|i| *i < dugmad.len())
+        } else if self.p.as_ref().is_some_and(|p| p.faza == Faza::Izbor) && (self.tabla || self.izbor_polje == Some(usize::MAX)) {
+            Some(0)
+        } else {
+            None
+        };
+        for (i, q) in dugmad.iter().enumerate() {
+            let fokus = fokus_idx == Some(i);
+            if !q.boja.is_empty() {
+                let ispod = u(q.p, self.nad.0, self.nad.1);
+                dugme(&mut o, q.p, &q.t, if (ispod || fokus) && q.boja != "ZUT" { "ZUT" } else { q.boja });
+            }
+            if fokus {
+                Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" }.okvir(&mut o, [255, 200, 0], (q.p.0 - 3.0, q.p.1 - 3.0, q.p.2 + 6.0, q.p.3 + 6.0), 3.0);
+            }
         }
         o
     }
@@ -657,7 +814,11 @@ impl Drustvo {
         for (i, z) in p.polja.iter().enumerate() {
             let q = (BROJEVI.0 + w * (i % k) as f32 + 3.0, BROJEVI.1 + h * (i / k) as f32 + 3.0, w - 6.0, h - 6.0);
             if !z.otvoreno {
-                Self::broj(o, i + 1, (q.0, q.1 + q.3 * 0.04, q.2, q.3 * 0.92), nad == Some(i));
+                let fokus = self.daljinski && self.izbor_polje == Some(i);
+                Self::broj(o, i + 1, (q.0, q.1 + q.3 * 0.04, q.2, q.3 * 0.92), nad == Some(i) || fokus);
+                if fokus {
+                    Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" }.okvir(o, [255, 200, 0], q, 3.0);
+                }
             } else {
                 let v = (q.2.min(q.3) * 0.8).min(54.0);
                 let b = z.resio.map_or("T", |g| if p.sam() { "G" } else { SLOVO[p.igraci[g].boja as usize] });

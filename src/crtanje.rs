@@ -17,9 +17,14 @@ pub struct Platno {
     /// ivice cele slike u pikselima ekrana
     ox: f32,
     oy: f32,
-    /// razmera po sirini i visini; razlikuju se samo kod razvucenog prikaza
+    /// razmera prikaza po sirini i visini (prati i suzenje iznad sistemske TV tastature)
     kx: f32,
     ky: f32,
+    /// razmera na kojoj su teksture pripremljene (pun ekran, da tastatura ne cisti kes)
+    tex_kx: f32,
+    tex_ky: f32,
+    /// pikseli na dnu ekrana rezervisani za sistemsku Android TV tastaturu
+    dole: f32,
     nacin: Nacin,
     /// velicina zamisljenog platna
     mere: (f32, f32),
@@ -173,30 +178,70 @@ fn izostri(px: &mut [u8], w: usize, h: usize) {
 
 impl Platno {
     pub fn novo(iz: Arc<Izvori>) -> Self {
-        Platno { iz, teksture: HashMap::new(), ox: 0.0, oy: 0.0, kx: 0.0, ky: 0.0, nacin: Nacin::Original, mere: (800.0, 600.0), grafika: 2, spica: false, okolina: None, stize: None, video: None, kadar: 0, ekran_v: None, staklo: None, sirov: Default::default(), nov_kadar: false }
+        Platno {
+            iz,
+            teksture: HashMap::new(),
+            ox: 0.0,
+            oy: 0.0,
+            kx: 0.0,
+            ky: 0.0,
+            tex_kx: 0.0,
+            tex_ky: 0.0,
+            dole: 0.0,
+            nacin: Nacin::Original,
+            mere: (800.0, 600.0),
+            grafika: 2,
+            spica: false,
+            okolina: None,
+            stize: None,
+            video: None,
+            kadar: 0,
+            ekran_v: None,
+            staklo: None,
+            sirov: Default::default(),
+            nov_kadar: false,
+        }
     }
     /// Posle promene velicine prozora ili prikaza sve slike se prave iznova, tacno po meri.
     pub fn prilagodi(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), g: u8) {
         let (w, h) = e.velicina();
         let (w, h) = (w as f32, h as f32);
-        self.mere = (pw, ph);
-        let k = (w / pw).min(h / ph);
-        let (kx, ky) = if n == Nacin::Razvuceno { (w / pw, h / ph) } else { (k, k) };
-        self.ox = ((w - pw * kx) / 2.0).round();
-        self.oy = ((h - ph * ky) / 2.0).round();
-        if (kx, ky, n, g) == (self.kx, self.ky, self.nacin, self.grafika) {
-            return;
+        let (npw, nph) = n.platno();
+        let k = (w / npw).min(h / nph);
+        let (tkx, tky) = if n == Nacin::Razvuceno { (w / npw, h / nph) } else { (k, k) };
+        if (tkx, tky, n, g) != (self.tex_kx, self.tex_ky, self.nacin, self.grafika) {
+            (self.tex_kx, self.tex_ky, self.nacin, self.grafika) = (tkx, tky, n, g);
+            self.mere = (pw, ph);
+            self.teksture.clear();
+            self.okolina = None;
+            self.pripremi_unapred();
         }
-        (self.kx, self.ky, self.nacin, self.grafika) = (kx, ky, n, g);
-        self.teksture.clear();
-        self.okolina = None;
-        self.pripremi_unapred();
+        self.postavi_prikaz(e, n, (pw, ph), self.dole);
+    }
+    /// Prilagodjava raspored prikaza (npr. iznad sistemske Android TV tastature) bez ponovnog ucitavanja tekstura.
+    pub fn postavi_prikaz(&mut self, e: &Ekran, n: Nacin, (pw, ph): (f32, f32), dole: f32) {
+        let (w, h) = e.velicina();
+        let (w, h) = (w as f32, h as f32);
+        let h_vrh = (h - dole).max(160.0);
+        let k = (w / pw).min(h_vrh / ph);
+        let (kx, ky) = if n == Nacin::Razvuceno { (w / pw, h_vrh / ph) } else { (k, k) };
+        self.ox = ((w - pw * kx) / 2.0).round();
+        self.oy = ((h_vrh - ph * ky) / 2.0).round();
+        if (self.mere.0 > 1100.0) != (pw > 1100.0) {
+            self.okolina = None;
+        }
+        (self.kx, self.ky, self.mere, self.dole) = (kx, ky, (pw, ph), dole);
+    }
+    /// Koordinate igre -> pikseli ekrana (za SDL_SetTextInputArea).
+    pub fn na_ekran(&self, (x, y, w, h): (f32, f32, f32, f32)) -> Okvir {
+        self.okvir(x, y, w, h)
     }
     fn pozadina(&self) -> &'static str {
         if self.nacin != Nacin::Siroko { "UI_IMGPOZADINA" } else if self.mere.0 > 1100.0 { "UI_DUGO" } else { "UI_SIROKO" }
     }
     pub fn zaboravi(&mut self) {
         self.kx = 0.0;
+        self.tex_kx = 0.0;
         self.ekran_v = None;
         self.staklo = None;
     }
@@ -214,7 +259,7 @@ impl Platno {
         let red = std::sync::Arc::new(std::sync::Mutex::new(imena));
         let (salje, prima) = channel();
         for _ in 0..4 {
-            let (red, salje, iz, k, n, g) = (red.clone(), salje.clone(), self.iz.clone(), (self.kx, self.ky), self.nacin, self.grafika);
+            let (red, salje, iz, k, n, g) = (red.clone(), salje.clone(), self.iz.clone(), (self.tex_kx, self.tex_ky), self.nacin, self.grafika);
             std::thread::spawn(move || loop {
                 let Some((_, ime)) = red.lock().unwrap().pop() else { break };
                 if let Some(g) = pripremi(&iz, &ime, k, n, g) {
@@ -234,7 +279,7 @@ impl Platno {
     }
     fn tekstura(&mut self, e: &Ekran, ime: &str) -> Option<&Tekstura> {
         if !self.teksture.contains_key(ime) {
-            let t = pripremi(&self.iz, ime, (self.kx, self.ky), self.nacin, self.grafika).and_then(|(_, w, h, px)| e.slika(w, h, &px));
+            let t = pripremi(&self.iz, ime, (self.tex_kx, self.tex_ky), self.nacin, self.grafika).and_then(|(_, w, h, px)| e.slika(w, h, &px));
             if t.is_none() {
                 eprintln!("nema slike {ime}");
             }
@@ -256,9 +301,15 @@ impl Platno {
 
     pub fn otvori_snimak(&mut self, ime: &str) {
         self.video = self.iz.film(ime, self.grafika);
-        self.spica = ime.ends_with("INTRO");
+        let spica = ime.ends_with("INTRO");
+        if spica != self.spica {
+            self.staklo = None;
+        }
+        self.spica = spica;
         self.kadar = 0;
         if self.video.is_none() {
+            self.ekran_v = None;
+            self.sirov.1 = 0;
             eprintln!("nema snimka {ime}");
         }
     }
@@ -307,10 +358,10 @@ impl Platno {
         for c in scena {
             match c {
                 Crtez::Slika(ime, x, y, w, h, deo) => {
-                    let (kx, ky) = (self.kx, self.ky);
+                    let (tkx, tky) = (self.tex_kx, self.tex_ky);
                     let Some(t) = self.tekstura(e, ime) else { continue };
                     let (tw, th) = (t.w as f32, t.h as f32);
-                    let (w, h) = if *w < 0.0 { (tw / kx, th / ky) } else { (*w, *h) };
+                    let (w, h) = if *w < 0.0 { (tw / tkx, th / tky) } else { (*w, *h) };
                     let src = Okvir { x: deo[0] * tw, y: deo[1] * th, w: (deo[2] - deo[0]) * tw, h: (deo[3] - deo[1]) * th };
                     let gde = self.okvir(*x, *y, w, h);
                     if gde.w >= 1.0 && gde.h >= 1.0 {
@@ -339,6 +390,12 @@ impl Platno {
                     e.popuni([0, 0, 0, (j * 255.0) as u8], Okvir { x: 0.0, y: 0.0, w: w as f32, h: h as f32 });
                 }
             }
+        }
+        if self.dole > 1.0 {
+            let (w, h) = e.velicina();
+            let h_vrh = (h as f32 - self.dole).max(0.0);
+            e.popuni([14, 10, 24, 255], Okvir { x: 0.0, y: h_vrh, w: w as f32, h: h as f32 - h_vrh });
+            e.popuni([90, 62, 140, 255], Okvir { x: 0.0, y: h_vrh, w: w as f32, h: 2.0 });
         }
     }
     fn staklo(&mut self, e: &Ekran, gde: Okvir, spica: bool, j: u8) {
@@ -420,18 +477,19 @@ impl Platno {
         if let Some(t) = &self.okolina {
             let (pw, ph) = self.mere;
             let (a, b) = (pw * self.kx, ph * self.ky);
+            let h_vrh = (h as f32 - self.dole).max(1.0);
             e.crtaj(t, None, Okvir { x: self.ox - a, y: self.oy - b, w: 3.0 * a, h: 3.0 * b });
             // meka senka uz ivicu slike
             for i in 0..14 {
                 let d = (i * 2) as f32;
                 let b = [0, 0, 0, (90 - i * 6) as u8];
                 if self.ox > d + 2.0 {
-                    e.popuni(b, Okvir { x: self.ox - d - 2.0, y: 0.0, w: 2.0, h: h as f32 });
-                    e.popuni(b, Okvir { x: w as f32 - self.ox + d, y: 0.0, w: 2.0, h: h as f32 });
+                    e.popuni(b, Okvir { x: self.ox - d - 2.0, y: 0.0, w: 2.0, h: h_vrh });
+                    e.popuni(b, Okvir { x: w as f32 - self.ox + d, y: 0.0, w: 2.0, h: h_vrh });
                 }
                 if self.oy > d + 2.0 {
                     e.popuni(b, Okvir { x: 0.0, y: self.oy - d - 2.0, w: w as f32, h: 2.0 });
-                    e.popuni(b, Okvir { x: 0.0, y: h as f32 - self.oy + d, w: w as f32, h: 2.0 });
+                    e.popuni(b, Okvir { x: 0.0, y: h_vrh - self.oy + d, w: w as f32, h: 2.0 });
                 }
             }
         }

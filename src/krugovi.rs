@@ -675,7 +675,7 @@ impl Krugovi {
             return Ishod::Reseno;
         }
         self.q = Self::pitanje(self.v, &mut self.r, self.seme, self.krug);
-        (self.izbor, self.t) = (None, 0.0);
+        (self.izbor, self.t, self.nad) = (None, 0.0, None);
         self.pogresni.clear();
         self.slozeni.clear();
         Ishod::Nista
@@ -727,9 +727,42 @@ impl Zadatak for Krugovi {
         self.nadji(x, y).is_some()
     }
     fn taster(&mut self, t: Taster) -> Ishod {
-        let Taster::Slovo(c @ '1'..='9') = t else { return Ishod::Nista };
-        let i = c as usize - '1' as usize;
-        if self.bira() && i < self.q.ponude.len() && !self.pogresni.contains(&i) && !self.slozeni.contains(&i) { self.izaberi(i) } else { Ishod::Nista }
+        if !self.bira() {
+            return Ishod::Nista;
+        }
+        let dostupne: Vec<(usize, Polje)> = self
+            .q
+            .ponude
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.pogresni.contains(i) && !self.slozeni.contains(i))
+            .map(|(i, p)| (i, p.p))
+            .collect();
+        match t {
+            Taster::Slovo(c @ '1'..='9') => {
+                let i = c as usize - '1' as usize;
+                if dostupne.iter().any(|(d, _)| *d == i) { self.izaberi(i) } else { Ishod::Nista }
+            }
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.nad = pomeri_fokus(&dostupne, self.nad, dx, dy);
+                self.zvuk = 0;
+                Ishod::Izbor
+            }
+            Taster::Potvrda | Taster::Razmak => {
+                let i = self.nad.filter(|n| dostupne.iter().any(|(d, _)| d == n)).or_else(|| dostupne.first().map(|x| x.0));
+                match i {
+                    Some(i) => self.izaberi(i),
+                    None => Ishod::Nista,
+                }
+            }
+            _ => Ishod::Nista,
+        }
     }
     fn napred(&mut self, dt: f32) -> Ishod {
         if self.kraj {

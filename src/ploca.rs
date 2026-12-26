@@ -13,6 +13,41 @@ pub fn u((a, b, w, h): Polje, x: f32, y: f32) -> bool {
     x >= a && x < a + w && y >= b && y < b + h
 }
 
+/// Bira najblize polje u zadatom smeru `(dx, dy)` za kretanje daljinskim upravljacem.
+pub fn pomeri_fokus(polja: &[(usize, Polje)], sad: Option<usize>, dx: f32, dy: f32) -> Option<usize> {
+    if polja.is_empty() {
+        return None;
+    }
+    let Some(sad) = sad.filter(|s| polja.iter().any(|(i, _)| i == s)) else {
+        return Some(polja[0].0);
+    };
+    let sred = |p: Polje| (p.0 + p.2 / 2.0, p.1 + p.3 / 2.0);
+    let (cx, cy) = sred(polja.iter().find(|(i, _)| *i == sad)?.1);
+    let mut naj: Option<(f32, usize)> = None;
+    let mut obmotaj: Option<(f32, usize)> = None;
+    for &(id, p) in polja {
+        if id == sad {
+            continue;
+        }
+        let (ox, oy) = sred(p);
+        let prim = (ox - cx) * dx + (oy - cy) * dy;
+        let perp = ((ox - cx) * dy - (oy - cy) * dx).abs();
+        if prim > 2.0 {
+            let cena = prim + perp * 2.5;
+            if naj.is_none_or(|n| cena < n.0) {
+                naj = Some((cena, id));
+            }
+        } else {
+            // kad je na ivici, prelazak na suprotnu stranu iste trake
+            let cena = prim + perp * 3.0;
+            if obmotaj.is_none_or(|n| cena < n.0) {
+                obmotaj = Some((cena, id));
+            }
+        }
+    }
+    naj.or(obmotaj).map(|x| x.1).or(Some(sad))
+}
+
 /// Gde na platnu stoji tabla zadatka i koliko je umanjena. `suf` "@4" trazi slike pripremljene cetiri puta manje.
 #[derive(Clone, Copy)]
 pub struct Mesto {

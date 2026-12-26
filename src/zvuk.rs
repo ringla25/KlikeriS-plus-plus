@@ -129,13 +129,15 @@ impl Zvuk {
     }
     pub fn stani(&self, k: Kanal) {
         let mut s = self.m.0.lock().unwrap();
-        s.zahtev[k as usize] += 1;
+        if let Some(z) = s.zahtev.get_mut(k as usize) {
+            *z += 1;
+        }
         s.glasovi.iter_mut().filter(|g| g.0 == k).for_each(|g| g.1.gasi = true);
     }
     /// Dekodira se u posebnoj niti, da slika ne zastane.
     pub fn pusti(&self, k: Kanal, ime: &str) {
         self.stani(k);
-        let moj = self.m.0.lock().unwrap().zahtev[k as usize];
+        let Some(moj) = self.m.0.lock().unwrap().zahtev.get(k as usize).copied() else { return };
         let (m, iz, ime) = (self.m, self.iz.clone(), ime.to_string());
         std::thread::spawn(move || {
             let Some(u) = ucitaj(&iz, &ime) else { return };

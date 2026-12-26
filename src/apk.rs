@@ -71,14 +71,21 @@ pub fn kljuc(f: &Path) -> Result<Kljuc, String> {
     if let Ok(b) = fs::read(f) {
         return <&[u8; 32]>::try_from(&b[..]).ok().and_then(Kljuc::iz).ok_or(format!("Ključ za potpis je oštećen: {}. Obriši ga, pa pokušaj ponovo.", f.display()));
     }
-    let b = slucajno().map_err(g)?;
-    fs::create_dir_all(f.parent().unwrap_or(Path::new("."))).map_err(g)?;
+    let (b, k) = loop {
+        let b = slucajno().map_err(g)?;
+        if let Some(k) = Kljuc::iz(&b) {
+            break (b, k);
+        }
+    };
+    if let Some(p) = f.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(p).map_err(g)?;
+    }
     let mut o = fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     o.open(f).and_then(|mut f| f.write_all(&b)).map_err(g)?;
-    Kljuc::iz(&b).ok_or("Ključ za potpis nije napravljen.".into())
+    Ok(k)
 }
 
 /// `sablon` je prazan paket, `podaci` folder data instalirane igre. Napredak ide od 0 do 1.

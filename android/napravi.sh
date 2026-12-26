@@ -9,14 +9,15 @@ R=$R/$ABI; mkdir -p "$R" "$(dirname "$O")"; R=$(cd "$R" && pwd); T=$(rustc --pri
 case $ABI in arm64-v8a) C=aarch64-linux-android ;; x86_64) C=x86_64-linux-android ;; *) echo "nepoznat ABI $ABI" >&2; exit 2 ;; esac
 VER=$(sed -n 's/^version = "\(.*\)"/\1/p' "$K/Cargo.toml"); KOD=$(echo "$VER" | awk -F. '{print $1*10000+$2*100+$3}')
 docker run --rm -i -u "$(id -u):$(id -g)" -v "$K:/k:ro" -v "$R:/r" -v "$T:/rust:ro" -v "$AAR:/sdl.aar:ro" -e CARGO_HOME=/tmp/cargo -e HOME=/tmp -w /r \
-  -e ABI="$ABI" -e C="$C" -e VER="$VER" -e KOD="$KOD" ghcr.io/cirruslabs/android-sdk:36-ndk bash -euo pipefail -c '
+  -e ABI="$ABI" -e C="$C" -e VER="$VER" -e KOD="$KOD" -e TV="${TV:-}" ghcr.io/cirruslabs/android-sdk:36-ndk bash -euo pipefail -c '
   SDK=${ANDROID_HOME:-/opt/android-sdk-linux}; BT=$(ls -d "$SDK"/build-tools/* | tail -1); J=$SDK/platforms/android-36/android.jar
   NDK=$(ls -d "$SDK"/ndk/* | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin; PATH=/rust/bin:$BT:$PATH
   rm -rf aar p kl dex; mkdir -p aar "p/lib/$ABI" kl dex; unzip -q /sdl.aar -d aar
   L=$(find aar -path "*$ABI/libSDL3.so" | head -1); cp "$L" "p/lib/$ABI/"; "$NDK/llvm-strip" "p/lib/$ABI/libSDL3.so"
   V=$(echo $C | tr a-z- A-Z_)
+  FEAT=${TV:+--features tv}
   env "CARGO_TARGET_${V}_LINKER=$NDK/${C}24-clang" RUSTFLAGS="--remap-path-prefix=/k=. --remap-path-prefix=/rust=rust -L $PWD/p/lib/$ABI -C link-arg=-Wl,-z,max-page-size=16384" \
-    cargo build --release --offline --manifest-path /k/android/Cargo.toml --target $C --target-dir /r/t
+    cargo build --release --offline $FEAT --manifest-path /k/android/Cargo.toml --target $C --target-dir /r/t
   cp t/$C/release/libmain.so "p/lib/$ABI/"
   javac -nowarn --release 11 -cp "$J:aar/classes.jar" -d kl /k/android/java/*.java
   d8 --release --min-api 24 --lib "$J" --output dex $(find kl -name "*.class") aar/classes.jar

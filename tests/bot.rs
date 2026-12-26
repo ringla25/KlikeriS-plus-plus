@@ -958,3 +958,602 @@ fn telefon_za_pregled() {
     g.taster(Taster::Izlaz);
     std::fs::write(std::env::var("KLIKERI_SCENE").expect("KLIKERI_SCENE=fajl"), o).unwrap();
 }
+
+#[test]
+fn izlaz_i_dugmad_dok_je_pauza() {
+    let mut g = nova(Istorija::default(), 7);
+    let mut b = Robot::new(7, 100);
+    g.pocni(false);
+    while g.panel != Panel::Izbor {
+        g.napred(0.2);
+    }
+    g.pauziraj(true);
+    assert!(g.pauza);
+    // dugme Mini mora da radi i dok je igra pauzirana, a zatvaranje ne sme da pusti zvuk pauzirane igre
+    if !podaci().remake {
+        b.klik(&mut g, 770.0, 240.0);
+        assert!(g.mini_otvoren);
+        g.dogadjaji.clear();
+        g.mini_prozor(false);
+        assert!(!g.mini_otvoren && g.pauza);
+        assert_eq!(g.dogadjaji.last(), Some(&Dogadjaj::Pauza(true)));
+    }
+    // rezultati otvaraju prozor vidljivo (skidaju pauzu)
+    b.klik(&mut g, 770.0, 320.0);
+    assert!(!g.pauza && !g.sakriven_prozor());
+    b.klik(&mut g, 300.0, 200.0);
+    assert!(g.sakriven_prozor());
+    // Ponovo tokom pauze mora da skine pauzu i krene iz pocetka
+    g.pauziraj(true);
+    assert!(g.pauza);
+    b.klik(&mut g, 770.0, 160.0);
+    assert!(!g.pauza);
+    let t = g.t;
+    g.napred(1.0);
+    assert!(g.t > t);
+    // izlaz tokom pauze mora da zavrsi zatamnjenje i posalje Dogadjaj::Kraj
+    while g.panel != Panel::Izbor {
+        g.napred(0.2);
+    }
+    g.pauziraj(true);
+    assert!(g.pauza);
+    g.izadji();
+    assert!(!g.pauza && g.izlazi);
+    g.napred(2.0);
+    assert!(g.dogadjaji.contains(&Dogadjaj::Kraj));
+}
+
+#[test]
+fn obrnute_strelice_u_drustvu() {
+    use klikeri::partija::{Faza, Vrsta};
+    if podaci().remake {
+        return;
+    }
+    let mut g = nova(Istorija::default(), 5);
+    g.pocni(false);
+    g.drustvo_prozor(true);
+    g.drustvo.igraci = vec![("Ana".into(), 1)];
+    g.drustvo.duzina = 1;
+    g.taster(Taster::Potvrda);
+    g.taster(Taster::Potvrda);
+    // postavi slagalicu na prvo polje
+    {
+        let p = g.drustvo.p.as_mut().unwrap();
+        p.polja[0].vrsta = Vrsta::Slozi;
+        p.primi(0, &klikeri::partija::Poruka::Polje(0));
+        p.zadatak = Some(Box::new(klikeri::pitalice::Slozi::nova(1, 1)));
+        p.primi(0, &klikeri::partija::Poruka::Dalje);
+        assert_eq!(p.faza, Faza::Zadatak);
+    }
+    let scena = |g: &Igra| {
+        let mut o = vec![];
+        g.drustvo.p.as_ref().unwrap().zadatak.as_ref().unwrap().scena(&mut o, &klikeri::ploca::Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" });
+        o
+    };
+    let poc = scena(&g);
+    g.op.obrnute_strelice = false;
+    g.taster(Taster::Levo);
+    let posle_levo = scena(&g);
+    // ako se pomaklo levo, sa obrnutim strelicama isti taster Levo (koji sad deluje kao Desno) vraca nazad
+    if posle_levo != poc {
+        g.op.obrnute_strelice = true;
+        g.taster(Taster::Levo);
+        assert_eq!(scena(&g), poc);
+    } else {
+        g.taster(Taster::Desno);
+        let posle_desno = scena(&g);
+        assert_ne!(posle_desno, poc);
+        g.op.obrnute_strelice = true;
+        g.taster(Taster::Desno);
+        assert_eq!(scena(&g), poc);
+    }
+}
+
+/// Navigacija po ekran-tastaturi iskljucivo D-pad strelicama + Potvrda (bez misa i fizicke tastature).
+fn tv_kucaj_tastaturu(g: &mut Igra, tekst: &str, potvrdi: bool) {
+    const RED: [&[&str]; 4] = [
+        &["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Briši"],
+        &["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Š", "Đ"],
+        &["A", "S", "D", "F", "G", "H", "J", "K", "L", "Č", "Ć", "Ž"],
+        &["Y", "X", "C", "V", "B", "N", "M", ",", "Razmak", "U redu"],
+    ];
+    let sirina = |s: &str| if matches!(s, "Briši" | "Razmak" | "U redu") { 2.0 } else { 1.0 };
+    let centar = |r: usize, c: usize| -> f32 {
+        let mut x = 0.0;
+        for &s in &RED[r][..c] {
+            x += sirina(s);
+        }
+        x + sirina(RED[r][c]) / 2.0
+    };
+    let nadji = |meta: &str| -> Option<(usize, usize)> {
+        for (r, red) in RED.iter().enumerate() {
+            for (c, &s) in red.iter().enumerate() {
+                if s == meta {
+                    return Some((r, c));
+                }
+            }
+        }
+        None
+    };
+    // citamo gde je trenutno kursor iz pozicije zlatnog okvira [255, 210, 0] ili ga pomeramo korak po korak
+    let trenutni = |g: &Igra| -> (usize, usize) {
+        let mut najbolji = (0, 0);
+        let mut min_d = f32::MAX;
+        let sc = g.scena();
+        // okvir na tastaturi je 4 crteza Boja([255, 210, 0], ...)
+        let mut okviri = sc.iter().filter_map(|c| match c {
+            Crtez::Boja([255, 200 | 210, 0], x, y, w, h) if *w > *h => Some((*x + *w / 2.0, *y)),
+            _ => None,
+        });
+        if let (Some((ox, oy1)), Some((_, oy2))) = (okviri.next(), okviri.next()) {
+            let cy = (oy1 + oy2) / 2.0;
+            for (r, red) in RED.iter().enumerate() {
+                for (c, &s) in red.iter().enumerate() {
+                    let t = match s {
+                        "Briši" => Taster::Brisi,
+                        "Razmak" => Taster::Razmak,
+                        "U redu" => Taster::Potvrda,
+                        _ => Taster::Slovo(s.chars().next().unwrap()),
+                    };
+                    if let Some((kx, ky)) = g.mesto_dirke(t) {
+                        let d = (kx - ox).abs() + (ky - cy).abs();
+                        if d < min_d {
+                            min_d = d;
+                            najbolji = (r, c);
+                        }
+                    }
+                }
+            }
+        }
+        najbolji
+    };
+    let pritisni = |g: &mut Igra, meta: &str| {
+        let (tr, tc) = nadji(meta).unwrap_or_else(|| panic!("nema dirke {meta}"));
+        for _ in 0..32 {
+            let (r, c) = trenutni(g);
+            if (r, c) == (tr, tc) {
+                g.taster(Taster::Potvrda);
+                return;
+            }
+            if r != tr {
+                let dole = (tr + 4 - r) % 4;
+                let gore = (r + 4 - tr) % 4;
+                g.taster(if dole <= gore { Taster::Dole } else { Taster::Gore });
+            } else {
+                let len = RED[r].len();
+                let desno = (tc + len - c) % len;
+                let levo = (c + len - tc) % len;
+                g.taster(if desno <= levo { Taster::Desno } else { Taster::Levo });
+            }
+            let _ = centar(r, c);
+        }
+        panic!("nije stigao do dirke {meta}");
+    };
+    for ch in tekst.chars() {
+        if ch == ' ' {
+            pritisni(g, "Razmak");
+        } else if ch == '\u{8}' {
+            pritisni(g, "Briši");
+        } else {
+            let up = ch.to_uppercase().to_string();
+            if nadji(&up).is_some() {
+                pritisni(g, &up);
+            }
+        }
+    }
+    if potvrdi {
+        pritisni(g, "U redu");
+    }
+}
+
+#[test]
+fn tv_daljinski_ceo_kviz() {
+    let mut g = nova(Istorija::default(), 42);
+    let mut b = Robot::new(42, 100);
+    g.op.prikaz = Nacin::Siroko;
+    g.op.preskoci = true;
+    g.postavi_daljinski(true);
+    g.ekran(1920, 1080);
+    g.pocni(true);
+    assert!(g.u_uvodu());
+    // samo Potvrda preskace uvod
+    g.taster(Taster::Potvrda);
+    g.taster(Taster::Potvrda);
+    assert!(!g.u_uvodu());
+
+    // testiraj TV brzi meni: otvori na Izlaz, udji u Podesavanja, promeni stavku, zatvori
+    while g.panel != Panel::Izbor || !g.dozvoljen_izbor {
+        g.napred(0.2);
+        if g.moze_da_preskoci() {
+            g.taster(Taster::Potvrda);
+        }
+        b.vidi(&mut g);
+    }
+    g.taster(Taster::Izlaz);
+    assert!(g.tv_meni_otvoren());
+    b.vidi(&mut g);
+    // Nastavi, [Drustvo, Mini], Podesavanja
+    let koraka_podesi = if podaci().remake { 1 } else { 3 };
+    for _ in 0..koraka_podesi {
+        g.taster(Taster::Dole);
+    }
+    g.taster(Taster::Potvrda);
+    assert!(g.podesava && !g.tv_meni_otvoren());
+    b.vidi(&mut g);
+    g.taster(Taster::Dole);
+    g.taster(Taster::Desno);
+    g.taster(Taster::Izlaz);
+    assert!(!g.podesava);
+
+    // otvori Rezultate preko Meni tastera -> Potvrda otvara Najboljih deset -> Potvrda zatvara
+    g.taster(Taster::Meni);
+    assert!(g.tv_meni_otvoren());
+    for _ in 0..(koraka_podesi + 1) {
+        g.taster(Taster::Dole);
+    }
+    g.taster(Taster::Potvrda);
+    assert!(!g.sakriven_prozor());
+    b.vidi(&mut g);
+    g.taster(Taster::Potvrda);
+    b.vidi(&mut g);
+    if !podaci().remake {
+        // sada je otvorena lista najboljih; jos jedna Potvrda je zatvara
+        g.taster(Taster::Potvrda);
+    }
+    assert!(g.sakriven_prozor());
+
+    // odigraj celu partiju (nivoi 1..=5) iskljucivo daljinskim
+    let mut kucao_brisi = false;
+    let mut poteza = 0;
+    while g.nivo != 6 {
+        g.napred(0.2);
+        b.vidi(&mut g);
+        poteza += 1;
+        assert!(poteza < 40_000, "TV partija se zaglavila: nivo {} {:?} anim {:?}", g.nivo, g.panel, g.anim);
+        if g.moze_da_preskoci() {
+            g.taster(Taster::Potvrda);
+            continue;
+        }
+        if g.unos_ukljucen {
+            assert!(g.trazi_tekst(), "ekran-tastatura mora biti aktivna na TV-u");
+            let odg = g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_string();
+            if !kucao_brisi {
+                // proveri da Brisi radi na TV tastaturi
+                tv_kucaj_tastaturu(&mut g, "A\u{8}", false);
+                kucao_brisi = true;
+            }
+            tv_kucaj_tastaturu(&mut g, &odg, true);
+        } else if g.panel == Panel::Izbor && g.dozvoljen_izbor {
+            g.taster(Taster::Desno);
+            g.taster(Taster::Potvrda);
+        } else if g.stavlja() {
+            // u TV rezimu kursor vec stoji na praznom polju; probaj Potvrda, pa ako je zauzeto pomeri se strelicama
+            g.taster(Taster::Potvrda);
+            if g.stavlja() {
+                for dy in 0..5 {
+                    for dx in 0..5 {
+                        if !g.stavlja() {
+                            break;
+                        }
+                        g.taster(if dx > 0 { Taster::Desno } else { Taster::Dole });
+                        let _ = dy;
+                        g.taster(Taster::Potvrda);
+                    }
+                }
+            }
+        } else if g.panel == Panel::Slagalica && g.slag_otkljucana {
+            // skrati slagalicu na 1 potez do resenja i gurni plocicu daljinskim
+            g.slag = Slagalica([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 15]);
+            g.taster(if g.op.obrnute_strelice { Taster::Desno } else { Taster::Levo });
+            assert!(g.slag.slozena());
+        } else if g.panel == Panel::BumBam && g.sat_radi {
+            let tacno = g.bb[g.bb_n - 1].2;
+            // proveri da rade i Gore/Dole i Levo/Desno
+            g.taster(if tacno {
+                if g.bb_n % 2 == 0 { Taster::Gore } else { Taster::Levo }
+            } else if g.bb_n % 2 == 0 {
+                Taster::Dole
+            } else {
+                Taster::Desno
+            });
+        }
+    }
+    assert!(kucao_brisi);
+    for _ in 0..250 {
+        g.napred(0.2);
+        b.vidi(&mut g);
+    }
+    // upis imena na kraju partije iskljucivo daljinskim
+    if !podaci().remake && g.prikaz > 0 {
+        assert!(g.trazi_tekst(), "na kraju partije TV tastatura mora biti otvorena za upis imena");
+        tv_kucaj_tastaturu(&mut g, "TV IGRAC", true);
+        b.vidi(&mut g);
+        assert!(g.mini.liste.lista("kviz").iter().any(|u| u.ime == "Tv Igrac"));
+        g.taster(Taster::Potvrda); // zatvori listu
+    }
+    // izlaz iz igre preko TV brzog menija (poslednja stavka = Gore sa 0)
+    g.taster(Taster::Izlaz);
+    assert!(g.tv_meni_otvoren());
+    g.taster(Taster::Gore);
+    g.taster(Taster::Potvrda);
+    assert!(g.izlazi);
+    g.napred(2.0);
+    b.vidi(&mut g);
+    assert!(b.kraj);
+}
+
+#[test]
+fn tv_daljinski_mini_igre() {
+    if podaci().remake {
+        return;
+    }
+    let mut g = nova(Istorija::default(), 13);
+    let mut b = Robot::new(13, 100);
+    g.op.prikaz = Nacin::Siroko;
+    g.postavi_daljinski(true);
+    g.ekran(1920, 1080);
+    g.pocni(false);
+    // otvori Mini igre preko TV menija (Nastavi=0, Drustvo=1, Mini=2)
+    g.taster(Taster::Izlaz);
+    g.taster(Taster::Dole);
+    g.taster(Taster::Dole);
+    g.taster(Taster::Potvrda);
+    assert!(g.mini_otvoren);
+    b.vidi(&mut g);
+
+    // prosetaj kroz vise strana menija i proveri otvaranje, poteze i TV meni (Izlaz) u svakom tipu mini igre
+    // (ukljucujuci Krugovi, Sah, Parovi, Ponovi, Kombinacija, Broj, Rec, Pogodi, Razlike, Sudoku, Ukrstenica, Mine, Slika)
+    let ukupno = klikeri::igraonica::BROJ - g.kat.mini_od;
+    let mut otvorenih = 0;
+    for korak in 0..ukupno {
+        if korak > 0 {
+            g.taster(Taster::Desno);
+        }
+        b.vidi(&mut g);
+        g.taster(Taster::Potvrda);
+        assert!(g.mini.igra.is_some(), "mini igra nije otvorena na koraku {korak}");
+        otvorenih += 1;
+        g.napred(0.5);
+        b.vidi(&mut g);
+
+        // ako je igra sa tekstualnim unosom (Ukrstenica), kucaj preko ekran-tastature; inace D-pad + Potvrda
+        if g.trazi_tekst() {
+            tv_kucaj_tastaturu(&mut g, "A", true);
+        } else {
+            for t in [Taster::Desno, Taster::Dole, Taster::Potvrda, Taster::Levo, Taster::Gore, Taster::Potvrda] {
+                g.taster(t);
+                g.napred(0.1);
+                b.vidi(&mut g);
+            }
+        }
+
+        // Izlaz otvara TV meni u mini igri (0=Nastavi, 1=Ispocetka, 2=Lista, 3=Nazad u meni)
+        g.taster(Taster::Izlaz);
+        b.vidi(&mut g);
+        if korak == 0 {
+            // probaj Ispocetka
+            g.taster(Taster::Dole);
+            g.taster(Taster::Potvrda);
+            assert!(g.mini.igra.is_some());
+            // probaj Listu najboljih pa zatvori
+            g.taster(Taster::Izlaz);
+            g.taster(Taster::Dole);
+            g.taster(Taster::Dole);
+            g.taster(Taster::Potvrda);
+            b.vidi(&mut g);
+            g.taster(Taster::Potvrda);
+            // sad Nazad u meni
+            g.taster(Taster::Izlaz);
+        }
+        g.taster(Taster::Gore); // wrap na stavku 3 = Nazad u meni
+        g.taster(Taster::Potvrda);
+        assert!(g.mini.igra.is_none(), "nije se vratio u meni mini igara");
+    }
+    assert_eq!(otvorenih, ukupno);
+    // zatvori prozor mini igara
+    g.taster(Taster::Izlaz);
+    assert!(!g.mini_otvoren);
+}
+
+#[test]
+fn tv_daljinski_drustvo() {
+    use klikeri::partija::Faza;
+    if podaci().remake {
+        return;
+    }
+    let mut g = nova(Istorija::default(), 21);
+    let mut b = Robot::new(21, 100);
+    g.op.prikaz = Nacin::Siroko;
+    g.postavi_daljinski(true);
+    g.ekran(1920, 1080);
+    g.pocni(false);
+
+    // otvori Igraj u drustvu preko TV menija (Nastavi=0, Drustvo=1)
+    g.taster(Taster::Izlaz);
+    g.taster(Taster::Dole);
+    g.taster(Taster::Potvrda);
+    assert!(g.drustvo_otvoreno);
+    b.vidi(&mut g);
+
+    // pomocnik koji cita polozaj zlatnog fokusa [255, 210, 0] na ekranu, kao gledalac na TV-u
+    let fokus_centar = |g: &Igra| -> (f32, f32) {
+        let sc = g.scena();
+        let mut okviri = sc.iter().filter_map(|c| match c {
+            Crtez::Boja([255, 200 | 210, 0], x, y, w, h) if *w > *h => Some((*x + *w / 2.0, *y)),
+            _ => None,
+        });
+        let (x, y1) = okviri.next().expect("zlatni fokus mora biti vidljiv na TV-u");
+        let (_, y2) = okviri.next().expect("zlatni okvir ima dve vodoravne ivice");
+        (x, (y1 + y2) / 2.0)
+    };
+    let idi_na = |g: &mut Igra, tx: f32, ty: f32| {
+        let (ex, ey) = g.na_ekranu(222.0 + tx, 139.0 + ty);
+        for _ in 0..20 {
+            let (cx, cy) = fokus_centar(g);
+            if (cx - ex).abs() < 25.0 && (cy - ey).abs() < 20.0 {
+                return;
+            }
+            if (cy - ey).abs() > 16.0 {
+                g.taster(if ey < cy { Taster::Gore } else { Taster::Dole });
+            } else {
+                g.taster(if ex < cx { Taster::Levo } else { Taster::Desno });
+            }
+        }
+        panic!("nije stigao na dugme ({tx}, {ty}), fokus je na {:?}", fokus_centar(g));
+    };
+
+    // promeni boju prvog igraca (kliker je na (36, 65))
+    let stara_boja = g.drustvo.igraci[0].1;
+    idi_na(&mut g, 36.0, 65.0);
+    g.taster(Taster::Potvrda);
+    assert_ne!(g.drustvo.igraci[0].1, stara_boja);
+
+    // predji desno na polje imena prvog igraca -> Potvrda otvara ekran-tastaturu -> kucaj ime -> U redu zatvara
+    g.taster(Taster::Desno);
+    g.taster(Taster::Potvrda);
+    assert!(g.trazi_tekst());
+    tv_kucaj_tastaturu(&mut g, "Mika", true);
+    assert!(!g.trazi_tekst());
+    assert!(g.drustvo.igraci[0].0.ends_with("Mika"));
+
+    // izaberi duzinu 1 (dugme "1" je na (317, 91)) pa "Pocni igru" na (393, 197)
+    idi_na(&mut g, 317.0, 91.0);
+    g.taster(Taster::Potvrda);
+    assert_eq!(g.drustvo.duzina, 1);
+    idi_na(&mut g, 393.0, 197.0);
+    g.taster(Taster::Potvrda);
+    assert!(g.drustvo.p.is_some(), "partija u drustvu mora da pocne preko TV daljinskog");
+    b.vidi(&mut g);
+
+    // Redosled -> Potvrda -> Izbor
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Redosled);
+    g.taster(Taster::Potvrda);
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Izbor);
+    b.vidi(&mut g);
+
+    // izaberi prvo polje strelicom + Potvrda -> Najava -> Potvrda -> Zadatak
+    g.taster(Taster::Desno);
+    g.taster(Taster::Potvrda);
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Najava);
+    g.taster(Taster::Potvrda);
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Zadatak);
+    b.vidi(&mut g);
+
+    // pritisni Izlaz u zadatku -> otvara se TV dijalog sa 3 dugmeta (Nastavi, Odustani od zadatka, Prekini partiju)
+    g.taster(Taster::Izlaz);
+    b.vidi(&mut g);
+    g.taster(Taster::Dole); // Odustani od zadatka
+    g.taster(Taster::Potvrda);
+    b.vidi(&mut g);
+    // sada drugi igrac dobija ponudu (Faza::Nudi) — probaj Desno (Preskoci) + Potvrda
+    assert_eq!(g.drustvo.p.as_ref().unwrap().faza, Faza::Nudi);
+    g.taster(Taster::Desno);
+    g.taster(Taster::Potvrda);
+    b.vidi(&mut g);
+
+    // prekini partiju i izadji u kviz preko TV dijaloga
+    g.taster(Taster::Izlaz);
+    g.taster(Taster::Gore); // Prekini partiju
+    g.taster(Taster::Potvrda);
+    assert!(!g.drustvo_otvoreno);
+}
+
+#[test]
+fn tv_sistemska_tastatura_i_raspored() {
+    let mut g = nova(Istorija::default(), 55);
+    let mut b = Robot::new(55, 100);
+    g.op.prikaz = Nacin::Siroko;
+    g.op.preskoci = true;
+    g.postavi_daljinski(true);
+    g.ekran(1920, 1080);
+    g.pocni(false);
+
+    while g.panel != Panel::Izbor || !g.dozvoljen_izbor {
+        g.napred(0.2);
+        if g.moze_da_preskoci() {
+            g.taster(Taster::Potvrda);
+        }
+    }
+
+    // otvori Podesavanja preko TV menija i ukljuci sistemsku Android TV tastaturu (poslednji red = Gore sa 0)
+    g.taster(Taster::Izlaz);
+    let koraka_podesi = if podaci().remake { 1 } else { 3 };
+    for _ in 0..koraka_podesi {
+        g.taster(Taster::Dole);
+    }
+    g.taster(Taster::Potvrda);
+    assert!(g.podesava && !g.op.sistemska_tastatura);
+    g.taster(Taster::Gore); // red 10: Tastatura na TV
+    g.taster(Taster::Potvrda);
+    assert!(g.op.sistemska_tastatura);
+    let sc_pod = g.scena();
+    assert!(sc_pod.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Android TV")));
+    b.vidi(&mut g);
+    g.taster(Taster::Izlaz);
+    assert!(!g.podesava);
+
+    // izaberi pitanje i dodji do unosa odgovora
+    g.taster(Taster::Potvrda);
+    while !g.unos_ukljucen {
+        g.napred(0.2);
+        if g.moze_da_preskoci() {
+            g.taster(Taster::Potvrda);
+        }
+    }
+    // sa sistemskom tastaturom nasa ugradjena tastatura se NE crta, a trazi_sistemski_unos je true
+    assert!(!g.trazi_tekst());
+    assert!(g.trazi_sistemski_unos());
+    assert!(g.mesto_unosa().is_some());
+    assert!(g.unos_prazan());
+
+    // simuliraj prilagodjavanje rasporeda iznad Android TV tastature (gornjih 58% ekrana: 1920x626)
+    g.ekran(1920, 626);
+    assert!(g.izduzeno);
+    assert_eq!(g.platno(), (4000.0 / 3.0, 600.0));
+    let sc_ime = g.scena();
+    assert!(sc_ime.iter().any(|c| matches!(c, Crtez::Slika(i, ..) if i == "UI_DUGO")));
+    b.vidi(&mut g);
+
+    // unesi tacan odgovor kao sto stize iz Android TV IME (Tekst + Potvrda)
+    let odg = g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_string();
+    for ch in odg.chars() {
+        g.taster(if ch == ' ' { Taster::Razmak } else { Taster::Slovo(ch) });
+    }
+    assert!(!g.unos_prazan());
+    g.taster(Taster::Potvrda);
+    assert!(!g.trazi_sistemski_unos());
+
+    // po zatvaranju Android TV tastature ceo raspored se vraca na punih 1920x1080 (UI_SIROKO)
+    g.ekran(1920, 1080);
+    assert!(!g.izduzeno);
+    assert_eq!(g.platno(), (3200.0 / 3.0, 600.0));
+    let sc_pun = g.scena();
+    assert!(sc_pun.iter().any(|c| matches!(c, Crtez::Slika(i, ..) if i == "UI_SIROKO")));
+    b.vidi(&mut g);
+
+    // i u igri u drustvu unos imena aktivira sistemski unos i MP_DUGO iznad tastature
+    if !podaci().remake {
+        g.drustvo_prozor(true);
+        // fokusiraj polje imena preko daljinskog (boja -> desno na ime -> Potvrda)
+        g.taster(Taster::Izlaz); // zatvori ako nista, ili ponovo otvori
+        g.drustvo_prozor(true);
+        // direktno otvori unos imena prvog igraca: pritisni Gore pa Levo dok ne udje u ime
+        // brze: u drustvo meniju testiraj sa sistemskom tastaturom i vracanjem na ugradjenu
+        g.drustvo.taster(Taster::Gore, &mut g.mini.liste, &g.kat, &g.pitanja, 1);
+        g.ekran(1920, 626);
+        let sc_mp = g.scena();
+        assert!(sc_mp.iter().any(|c| matches!(c, Crtez::Slika(i, ..) if i == "MP_DUGO")));
+        b.vidi(&mut g);
+        g.ekran(1920, 1080);
+        g.drustvo_prozor(false);
+    }
+
+    // vrati opciju na Ugradjenu tastaturu i proveri da se ona ponovo aktivira
+    g.podesavanja(true);
+    g.taster(Taster::Gore);
+    g.taster(Taster::Potvrda);
+    assert!(!g.op.sistemska_tastatura);
+    let sc_ugr = g.scena();
+    assert!(sc_ugr.iter().any(|c| matches!(c, Crtez::Tekst(t, ..) if t == "Ugrađena")));
+    g.taster(Taster::Izlaz);
+}

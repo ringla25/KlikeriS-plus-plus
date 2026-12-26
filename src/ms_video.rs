@@ -407,11 +407,11 @@ impl Avi {
                     (a.kanala, a.hz) = (u(t)?.to_le_bytes()[2] as u16, u(t + 4)?);
                     a.bita = (u(t + 12)? >> 16) as u16;
                 }
-                _ if ime.ends_with(b"dc") || ime.ends_with(b"db") => a.kadrovi.push((t, (t + n).min(d.len()))),
-                _ if ime.ends_with(b"wb") => a.zvuk.push((t, (t + n).min(d.len()))),
+                _ if ime.ends_with(b"dc") || ime.ends_with(b"db") => a.kadrovi.push((t, t.saturating_add(n).min(d.len()))),
+                _ if ime.ends_with(b"wb") => a.zvuk.push((t, t.saturating_add(n).min(d.len()))),
                 _ => {}
             }
-            p = t + n + n % 2;
+            p = t.checked_add(n)?.checked_add(n % 2)?;
         }
         a.d = d;
         (a.w > 0 && a.w <= 4096 && a.h > 0 && a.h <= 4096 && !a.kadrovi.is_empty()).then_some(a)
@@ -436,10 +436,6 @@ fn uzorci(b: &[u8], bita: u16, kanala: u16) -> Option<Vec<i16>> {
         _ => return None,
     };
     Some(v.chunks_exact(k).map(|c| (c.iter().sum::<i32>() / k as i32) as i16).collect())
-}
-/// Velicina bloka iz zaglavlja (fmt je uvek prvi deo fajla).
-fn blok(d: &[u8]) -> Option<usize> {
-    Some(u16::from_le_bytes(d.get(32..34)?.try_into().ok()?) as usize)
 }
 /// Microsoft ADPCM: svaki uzorak je cetiri bita razlike od predvidjenog, a korak se menja u hodu. Kanali se mesaju u jedan.
 fn adpcm(b: &[u8], blok: usize, kanala: u16) -> Option<Vec<i16>> {
@@ -478,19 +474,22 @@ pub fn wav(d: &[u8]) -> Option<(u32, Vec<i16>)> {
         return None;
     }
     let u = |i: usize| d.get(i..i + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
-    let (mut p, mut f) = (12, None);
+    let (mut p, mut f) = (12usize, None);
     while let (Some(ime), Some(n)) = (d.get(p..p + 4), u(p + 4)) {
         let (t, n) = (p + 8, n as usize);
         if ime == b"fmt " {
-            f = Some(((u(t)? >> 16) as u16, u(t + 4)?, (u(t + 12)? >> 16) as u16));
+            let (prvi, blok_bita) = (u(t)?, u(t + 12)?);
+            f = Some((prvi as u16, (prvi >> 16) as u16, u(t + 4)?, blok_bita as u16 as usize, (blok_bita >> 16) as u16));
         } else if ime == b"data" {
-            let (k, hz, bita) = f?;
-            if u(20)? as u16 == 2 {
-                return Some((hz, adpcm(&d[t.min(d.len())..(t + n).min(d.len())], blok(d)?, k)?));
+            let (vrsta, k, hz, vel_bloka, bita) = f?;
+            let kraj = t.saturating_add(n).min(d.len());
+            let deo = &d[t.min(d.len())..kraj];
+            if vrsta == 2 {
+                return Some((hz, adpcm(deo, vel_bloka, k)?));
             }
-            return Some((hz, uzorci(&d[t.min(d.len())..(t + n).min(d.len())], bita, k)?));
+            return Some((hz, uzorci(deo, bita, k)?));
         }
-        p = t + n + n % 2;
+        p = t.checked_add(n)?.checked_add(n % 2)?;
     }
     None
 }
@@ -525,5 +524,34 @@ impl Snimak {
             }
         }
         Some(&self.izlaz)
+    }
+}
+
+#[cfg(test)]
+mod testovi {
+    use super::*;
+    #[test]
+    fn wav_sa_junk_delom() {
+        let mut d = Vec::new();
+        d.extend_from_slice(b"RIFF");
+        d.extend_from_slice(&0u32.to_le_bytes());
+        d.extend_from_slice(b"WAVE");
+        // JUNK pre fmt pomera fmt sa uobicajenog mesta
+        d.extend_from_slice(b"JUNK");
+        d.extend_from_slice(&8u32.to_le_bytes());
+        d.extend_from_slice(&[0u8; 8]);
+        d.extend_from_slice(b"fmt ");
+        d.extend_from_slice(&16u32.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        d.extend_from_slice(&1u16.to_le_bytes()); // mono
+        d.extend_from_slice(&22050u32.to_le_bytes());
+        d.extend_from_slice(&44100u32.to_le_bytes());
+        d.extend_from_slice(&2u16.to_le_bytes()); // block align
+        d.extend_from_slice(&16u16.to_le_bytes()); // bits
+        d.extend_from_slice(b"data");
+        d.extend_from_slice(&4u32.to_le_bytes());
+        d.extend_from_slice(&1000i16.to_le_bytes());
+        d.extend_from_slice(&(-1000i16).to_le_bytes());
+        assert_eq!(wav(&d), Some((22050, vec![1000, -1000])));
     }
 }

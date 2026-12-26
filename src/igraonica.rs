@@ -58,7 +58,7 @@ pub const OPISI: [Opis; 45] = [
     kef("namestaj", "Nameštaj", "Preuredi stan kao na slici!", "Razmesti gore sto, kauč i klavir, a dole ormar i krevet. Nameštaj se gura samo u praznu sobu. Što manje poteza, to bolje."),
     kef("vozovi", "Vozovi", "Pomozi vozovima da se mimoiđu!", "Vozovi treba da se mimoiđu i ostanu u istom redosledu. Na sporedni kolosek staje samo jedan. Što manje poteza, to bolje."),
     kef("lokomotiva", "Lokomotiva", "Neka vagoni zamene mesta!", "Zameni mesta vagonima i vrati lokomotivu na početak. Vagoni ne mogu kroz uski prolaz, a spajaju se kukama. Što manje poteza, to bolje."),
-    kef("ljubomora", "Ljubomora", "Preveži sve na drugu obalu!", "Prebaci sve na levu obalu, najviše dvoje u čamcu. Žena ne sme biti sa tuđim mužem bez svog. Što manje poteza, to bolje."),
+    kef("ljubomora", "Ljubomora", "Preveži sve na drugu obalu!", "Prebaci sve na desnu obalu, najviše dvoje u čamcu. Žena ne sme biti sa tuđim mužem bez svog. Što manje poteza, to bolje."),
     kef("krstarica6", "Krstarica 6", "Pokupi sve brodiće!", "Pojedi sve brodiće. Krstarica ide pravo ili ukoso, a potez traje dok ne promeni pravac. Što manje poteza, to bolje."),
     kef("krstarica8", "Krstarica 8", "Pokupi sve brodiće!", "Pojedi sve brodiće. Krstarica ide pravo ili ukoso, a potez traje dok ne promeni pravac. Što manje poteza, to bolje."),
     kef("mostovi", "Mostovi", "Obiđi sve mostove i vrati se kući!", "Pređi svaki most bar jednom i vrati se na početno mesto. Klikni na most uz koji stojiš. Što manje poteza, to bolje."),
@@ -114,10 +114,16 @@ enum Prozorcic {
     Lista(usize, Option<usize>),
     /// upis imena: mesto na koje rezultat dolazi
     Ime(usize),
+    /// meni tokom mini igre na TV daljinskom: 0 nastavi, 1 ispocetka, 2 lista, 3 nazad u meni
+    Meni(usize),
 }
 pub struct Igraonica {
     /// None dok se bira igra
     pub igra: Option<usize>,
+    /// upravljanje TV daljinskim
+    pub daljinski: bool,
+    /// izabrana ikona u meniju mini igara
+    izbor: usize,
     igre: Vec<Option<Box<dyn Zadatak>>>,
     pub liste: Liste,
     pub dan: u32,
@@ -139,7 +145,7 @@ pub struct Igraonica {
 }
 impl Default for Igraonica {
     fn default() -> Self {
-        Igraonica { igra: None, igre: (0..BROJ).map(|_| None).collect(), liste: Liste::default(), dan: 0, zvuk: 0, prosli_rekord: None, seme: 1, strana: 0, od: 0, nad: (0.0, 0.0), prozor: Prozorcic::Nema, ime: String::new(), ceka: 0.0, t: 0.0 }
+        Igraonica { igra: None, daljinski: false, izbor: 0, igre: (0..BROJ).map(|_| None).collect(), liste: Liste::default(), dan: 0, zvuk: 0, prosli_rekord: None, seme: 1, strana: 0, od: 0, nad: (0.0, 0.0), prozor: Prozorcic::Nema, ime: String::new(), ceka: 0.0, t: 0.0 }
     }
 }
 fn ikona(i: usize) -> Polje {
@@ -188,7 +194,7 @@ impl Igraonica {
     }
     /// Izostavlja iz menija igre pre `od`.
     pub fn od_igre(self, od: usize) -> Self {
-        Igraonica { od, ..self }
+        Igraonica { od, izbor: od, ..self }
     }
     fn z(&self) -> Option<&dyn Zadatak> {
         self.igre[self.igra?].as_deref()
@@ -364,15 +370,100 @@ impl Igraonica {
                 }
                 return Ishod::Nista;
             }
+            Prozorcic::Meni(m) => {
+                match t {
+                    Taster::Gore => self.prozor = Prozorcic::Meni((m + 3) % 4),
+                    Taster::Dole => self.prozor = Prozorcic::Meni((m + 1) % 4),
+                    Taster::Izlaz => {
+                        self.u_meni();
+                        return Ishod::Izbor;
+                    }
+                    Taster::Potvrda | Taster::Razmak => {
+                        let Some(i) = self.igra else {
+                            self.prozor = Prozorcic::Nema;
+                            return Ishod::Nista;
+                        };
+                        self.prozor = Prozorcic::Nema;
+                        match m {
+                            0 => {}
+                            1 => {
+                                self.nova(i);
+                                self.ceka = 0.0;
+                            }
+                            2 => self.prozor = Prozorcic::Lista(i, None),
+                            _ => self.u_meni(),
+                        }
+                    }
+                    _ => return Ishod::Nista,
+                }
+                return Ishod::Izbor;
+            }
             _ => {}
         }
         match (self.igra, t) {
             (None, Taster::Izlaz) => Ishod::Zatvori,
+            (None, Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole) if self.daljinski => {
+                let ukupno = BROJ - self.od;
+                let mut rel = self.izbor.saturating_sub(self.od).min(ukupno - 1);
+                let u_strani = rel % NA_STRANI;
+                let baza = rel - u_strani;
+                let na_str = (ukupno - baza).min(NA_STRANI);
+                rel = match t {
+                    Taster::Levo => {
+                        if u_strani % 5 > 0 {
+                            rel - 1
+                        } else if baza > 0 {
+                            (baza - NA_STRANI + u_strani + 4).min(ukupno - 1)
+                        } else {
+                            let zadnja = (self.strana_ukupno() - 1) * NA_STRANI;
+                            (zadnja + u_strani + 4).min(ukupno - 1)
+                        }
+                    }
+                    Taster::Desno => {
+                        if u_strani % 5 < 4 && rel + 1 < baza + na_str {
+                            rel + 1
+                        } else if baza + NA_STRANI < ukupno {
+                            (baza + NA_STRANI + u_strani / 5 * 5).min(ukupno - 1)
+                        } else {
+                            (u_strani / 5 * 5).min(ukupno - 1)
+                        }
+                    }
+                    Taster::Gore => {
+                        if u_strani >= 5 {
+                            rel - 5
+                        } else {
+                            let kol = u_strani % 5;
+                            let red = (na_str - 1) / 5;
+                            let k = baza + red * 5 + kol;
+                            if k < baza + na_str { k } else { k.saturating_sub(5) }
+                        }
+                    }
+                    _ => {
+                        if rel + 5 < baza + na_str {
+                            rel + 5
+                        } else {
+                            baza + (u_strani % 5)
+                        }
+                    }
+                };
+                self.izbor = self.od + rel;
+                self.strana = rel / NA_STRANI;
+                Ishod::Izbor
+            }
+            (None, Taster::Potvrda | Taster::Razmak) if self.daljinski => {
+                let k = self.izbor.clamp(self.od, BROJ - 1);
+                self.otvori(k);
+                Ishod::Izbor
+            }
             (None, Taster::Levo | Taster::Desno) if self.strana_ukupno() > 1 => {
                 self.strana(if t == Taster::Levo { -1 } else { 1 });
                 Ishod::Izbor
             }
             (None, _) => Ishod::Nista,
+            (_, Taster::Izlaz) if self.daljinski => {
+                self.prozor = Prozorcic::Meni(0);
+                Ishod::Izbor
+            }
             (_, Taster::Izlaz) => {
                 self.u_meni();
                 Ishod::Izbor
@@ -399,6 +490,13 @@ impl Igraonica {
             Prozorcic::Ime(m) => {
                 crtaj_upis(&mut o, m, OPISI[self.igra.unwrap_or(0)].mera, self.rezultat(), &self.ime, self.t);
             }
+            Prozorcic::Meni(m) => {
+                prozorcic(&mut o, (124.0, 86.0, 270.0, 218.0));
+                naslov(&mut o, "Mini igra", (134.0, 96.0, 250.0, 32.0), 25.0);
+                for (i, (t, b)) in [("Nastavi", "ZEL"), ("Ispočetka", "PLA"), ("Lista najboljih", "PLA"), ("Nazad u meni", "CRV")].into_iter().enumerate() {
+                    dugme(&mut o, (154.0, 138.0 + 38.0 * i as f32, 210.0, 30.0), t, if i == m { "ZUT" } else { b });
+                }
+            }
         }
         for mut c in o {
             c.pomeri(px, py);
@@ -407,7 +505,7 @@ impl Igraonica {
     }
     fn meni(&self, o: &mut Vec<Crtez>) {
         naslov(o, "Izaberi mini igru", (100.0, 24.0, 318.0, 30.0), 25.0);
-        let nad = self.ikona_na(self.nad.0, self.nad.1);
+        let nad = self.ikona_na(self.nad.0, self.nad.1).or_else(|| self.daljinski.then_some(self.izbor.clamp(self.od, BROJ - 1)));
         for k in self.na_strani() {
             let p = ikona(k - self.od);
             if nad == Some(k) {

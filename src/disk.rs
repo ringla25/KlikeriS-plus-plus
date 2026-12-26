@@ -94,7 +94,7 @@ fn bmp_rle(d: &[u8]) -> Option<Slika> {
             }
         }
     }
-    let px = ix.iter().flat_map(|c| d.get(pal + *c as usize * 4..).map_or([0, 0, 0, 255], |p| [p[2], p[1], p[0], 255])).collect();
+    let px = ix.iter().flat_map(|c| d.get(pal + *c as usize * 4..pal + *c as usize * 4 + 3).map_or([0, 0, 0, 255], |p| [p[2], p[1], p[0], 255])).collect();
     Some(Slika { w, h, px })
 }
 fn cifre(exe: &[u8]) -> Option<Slika> {
@@ -243,7 +243,7 @@ impl Izvori {
         for l in s.tekst("nova/recepti.txt").lines() {
             let p: Vec<&str> = l.split_whitespace().collect();
             let br = |i: usize| p.get(i).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
-            if l.starts_with(' ') {
+            if l.starts_with(' ') && !p.is_empty() {
                 if let Some(r) = sad.as_ref().and_then(|s| recepti.get_mut(s)) {
                     let r: &mut Recept = r;
                     r.delovi.push(Isecak { ime: p[0].into(), iz: [br(1), br(2), br(3), br(4)], na: [br(5), br(6), br(7), br(8)] });
@@ -474,6 +474,7 @@ impl Izvori {
     pub fn pitanja(&self) -> Vec<Pitanje> {
         let mut o: Vec<Pitanje> = [(1, "N1"), (4, "N4"), (5, "N5")].iter().flat_map(|(n, d)| odgovori(*n, &self.skladiste.citaj(&format!("disk/SLIKE/{d}/PIT{d}.DAT")).unwrap_or_default())).collect();
         if self.remake && !o.is_empty() {
+            o.sort_by_key(|p| (p.nivo, p.kategorija, p.broj));
             return o;
         }
         for f in ["pitanja.txt", "nova/pitanja.txt"] {
