@@ -13,7 +13,7 @@ fn ima_sliku(i: &str) {
 }
 fn ima_zvuk(z: &str) {
     static T: std::sync::OnceLock<std::collections::HashMap<String, f64>> = std::sync::OnceLock::new();
-    // nova pitanja nemaju glas, samo slova: u igri je jedino originalni voditelj
+    // pitanja dodata posle verzije 1.1.0 nemaju glas, samo slova
     let bez_glasa = {
         let s = z.replace("N3_A", "N3_");
         (z.contains("_P") || z.starts_with("N3_A")) && ![s.clone(), format!("{s}_0"), format!("{s}_1")].iter().any(|i| podaci().sa_originala(i))
@@ -61,7 +61,7 @@ impl Robot {
                 Dogadjaj::Efekat(n) => {
                     self.zvuci.insert(format!("SFX{n}"));
                 }
-                Dogadjaj::Govor(s) | Dogadjaj::Snimak(s) | Dogadjaj::Najava(s) => {
+                Dogadjaj::Govor(s) | Dogadjaj::Snimak(s) | Dogadjaj::Najava(s) | Dogadjaj::Lice(s) => {
                     self.zvuci.insert(s);
                 }
                 Dogadjaj::Sacuvaj => self.sacuvano += 1,
@@ -106,6 +106,22 @@ impl Robot {
         if g.unos_ukljucen {
             if self.r.br(100) >= self.znanje.max(60) {
                 return; // pusta da istekne
+            }
+            if let Some(p) = g.ponudjeni() {
+                // dugme se klikne, ili se izabere strelicama
+                let tacan = klikeri::ponuda::izabran(&g.trenutno_pitanje().slovo).unwrap();
+                let i = if zna { tacan } else { (tacan + 1 + self.r.br(3)) % 4 };
+                assert!(!p[i].is_empty() && !g.trazi_tekst());
+                if self.r.br(2) == 0 {
+                    let m = klikeri::ponuda::mesto(i);
+                    self.klik(g, 222. + m.0 + m.2 / 2., 139. + m.1 + m.3 / 2.);
+                } else {
+                    (0..=i).for_each(|_| g.taster(Taster::Dole));
+                    self.vidi(g);
+                    g.taster(Taster::Potvrda);
+                }
+                assert!(!g.unos_ukljucen, "odgovor {} nije primljen", p[i]);
+                return;
             }
             let t = if zna { g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_string() } else { "999".into() };
             t.chars().for_each(|c| g.taster(Taster::Slovo(c)));
@@ -246,7 +262,7 @@ fn sva_pitanja_imaju_slike_i_zvuk() {
         }
     }
     let licni = podaci().ima("img");
-    let ocekivano = if podaci().remake { (131, 5, 239) } else if licni { (181, 10, 408) } else { (g.kat.bumbam.len().max(150), 10, g.pitanja.len().max(330)) };
+    let ocekivano = if podaci().remake { (131, 5, 239) } else if licni { (181, 15, 408) } else { (g.kat.bumbam.len().max(150), g.kat.mozaika.max(10), g.pitanja.len().max(330)) };
     assert_eq!((g.kat.bumbam.len(), g.kat.mozaika, g.pitanja.len()), ocekivano);
     for (k, q, _) in &g.kat.bumbam {
         if podaci().sa_originala(&format!("N3_{k:02}_{q:02}_0")) || podaci().sa_originala(&format!("N3_{k:02}_{q:02}_1")) {
@@ -347,8 +363,12 @@ fn mini_igra_zaustavlja_glavnu() {
         if g.kat.mini[0] > 0 {
             continue; // potezi ispod su za kulu, a nje nema bez licnog paketa
         }
-        b.klik(&mut g, 222. + 34. + 0.72 * 100., 139. + 58. + 0.72 * 220.);
-        b.klik(&mut g, 222. + 34. + 0.72 * 262., 139. + 58. + 0.72 * 160.);
+        // raspored je svaki put drugi, pa se proba dok neki potez ne prodje
+        for (iz, na) in [(100., 262.), (262., 100.), (100., 424.), (424., 100.), (262., 424.), (424., 262.)] {
+            if g.mini.rezultat() == 0 {
+                [iz, na].iter().for_each(|x| b.klik(&mut g, 222. + 34. + 0.72 * x, 139. + 58. + 0.72 * 220.));
+            }
+        }
         assert_eq!(g.mini.rezultat(), 1);
         g.taster(Taster::Izlaz);
         g.taster(Taster::Izlaz);
@@ -399,7 +419,7 @@ fn podesavanja_rade_u_svakom_prikazu() {
     }
     b.klik(&mut g, 770.0, 410.0);
     b.klik(&mut g, 222. + 100., 139. + 332.);
-    assert_eq!(g.op, klikeri::opcije::Opcije { krupno: false, ..klikeri::opcije::Opcije::za(g.op.grafika_do, if podaci().remake { 0 } else { 4 }) });
+    assert_eq!(g.op, klikeri::opcije::Opcije { krupno: false, ima_ai_glas: g.op.ima_ai_glas, ..klikeri::opcije::Opcije::za(g.op.grafika_do, if podaci().remake { 0 } else { 4 }) });
     b.klik(&mut g, 222. + 428., 139. + 332.);
     assert!(!g.podesava);
     for i in &b.slike {
@@ -656,7 +676,7 @@ fn drustvo(igraca: usize, duzina: usize, prikaz: Nacin, seme: u64) -> Igra {
     g.drustvo.duzina = duzina;
     g.drustvo.kazna = seme % 2 == 0;
     let p = |x: f32, y: f32| (222.0 + x, 139.0 + y);
-    let (x, y) = p(390.0, 197.0);
+    let (x, y) = p(390.0, 170.0);
     b.klik(&mut g, x, y);
     assert!(g.drustvo.p.is_some(), "partija nije pocela");
     let mut koraka = 0;
@@ -676,8 +696,8 @@ fn drustvo(igraca: usize, duzina: usize, prikaz: Nacin, seme: u64) -> Igra {
             }
             Faza::Nudi => g.taster(Taster::Potvrda),
             Faza::Zadatak if b.r.br(12) == 0 => {
-                // odustajanje dugmetom, na oba mesta na kojima moze da stoji
-                for q in [(457.0, 253.0), (63.0, 335.0)] {
+                // odustajanje dugmetom, na sva mesta na kojima moze da stoji
+                for q in [(457.0, 253.0), (63.0, 335.0), (418.0, 422.0)] {
                     let (x, y) = p(q.0, q.1);
                     b.klik(&mut g, x, y);
                 }
@@ -689,7 +709,7 @@ fn drustvo(igraca: usize, duzina: usize, prikaz: Nacin, seme: u64) -> Igra {
                 g.taster(k);
             }
             _ => {
-                let (x, y) = p(b.r.br(500) as f32, 40.0 + b.r.br(315) as f32);
+                let (x, y) = p(b.r.br(500) as f32, 40.0 + b.r.br(395) as f32);
                 b.klik(&mut g, x, y);
             }
         }
@@ -730,7 +750,8 @@ fn drustvo_za_jednog_ide_na_listu() {
         return;
     }
     let mut g = drustvo(1, 10, Nacin::Original, 15);
-    g.napred(3.0);
+    // prvo se jos malo gleda tabla
+    (0..6).for_each(|_| g.napred(1.0));
     let bod = g.drustvo.p.as_ref().unwrap().igraci[0].bodovi as u32;
     "Mira".chars().for_each(|c| g.taster(Taster::Slovo(c)));
     g.taster(Taster::Potvrda);
@@ -788,7 +809,7 @@ fn drustvo_scene() {
         g.drustvo.igraci = (0..n).map(|i| (["Ana", "Bane", "Žika Šarenica", "", "Đorđe"][i].to_string(), i as u8 + 1)).collect();
         g.drustvo.duzina = d;
         zapisi(&g, "meni");
-        g.pritisak(if prikaz == Nacin::Siroko { 859.0 } else { 612.0 }, if prikaz == Nacin::Siroko { 309.0 } else { 336.0 });
+        g.pritisak(if prikaz == Nacin::Siroko { 859.0 } else { 612.0 }, if prikaz == Nacin::Siroko { 286.0 } else { 309.0 });
         zapisi(&g, "redosled");
         let mut r = Slucaj::new(3);
         let mut vrste: Vec<String> = vec![];
@@ -824,6 +845,103 @@ fn drustvo_scene() {
             }
         }
         zapisi(&g, "Kraj");
+    }
+    std::fs::write(f, s).unwrap();
+}
+
+/// Svaka tabla iz kviza u drustvu, na zadatom platnu: KLIKERI_SCENE=fajl, KLIKERI_PLATNO=1280x720.
+#[test]
+#[ignore]
+fn drustvo_table() {
+    use klikeri::partija::*;
+    let Some(f) = std::env::var_os("KLIKERI_SCENE") else { return };
+    let (w, h) = std::env::var("KLIKERI_PLATNO").ok().and_then(|p| p.split_once('x').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))).unwrap_or((1280, 720));
+    let mut s = String::new();
+    let mut zapisi = |g: &Igra, ime: String| {
+        s += &format!("# {ime} p {:?}\n", g.platno());
+        g.scena().iter().for_each(|c| s += &format!("{c:?}\n"));
+    };
+    let mut kljucevi: Vec<String> = klikeri::partija::IZ_KVIZA.iter().map(|x| x.0.to_string()).collect();
+    kljucevi.extend(klikeri::igraonica::OPISI.iter().map(|o| o.kljuc.to_string()));
+    for (k, n) in [("pitanja", 2), ("pitanja", 3), ("mozgalice", 2), ("dane", 1), ("slagalica", 4)] {
+        for seme in 0..40 {
+            let mut g = nova(Istorija::default(), 60 + seme);
+            g.op.prikaz = if w * 3 > h * 4 || h > w { Nacin::Siroko } else { Nacin::Original };
+            g.dodir = h > w || w > 2 * h;
+    g.op.krupno = g.dodir || std::env::var_os("KRUPNO").is_some();
+            g.pocni(false);
+            g.ekran(w, h);
+            g.drustvo_prozor(true);
+            g.drustvo.igraci = (0..n).map(|i| (["Ana", "Bane", "Žika Šarenica", "", "Đorđe"][i].to_string(), i as u8 + 1)).collect();
+            g.drustvo.bez = kljucevi.iter().filter(|x| *x != k).cloned().collect();
+            if n == 4 {
+                zapisi(&g, "meni".into());
+            }
+            g.taster(Taster::Potvrda);
+            g.taster(Taster::Potvrda);
+            while g.drustvo.p.is_none() { g.taster(Taster::Potvrda); }
+            let p = g.drustvo.p.as_mut().unwrap();
+            p.primi(0, &Poruka::Dalje);
+            p.primi(0, &Poruka::Polje(0));
+            if n == 2 && k == "pitanja" {
+                zapisi(&g, "najava".into());
+            }
+            let p = g.drustvo.p.as_mut().unwrap();
+            p.primi(0, &Poruka::Dalje);
+            (0..200).for_each(|_| _ = p.primi(0, &Poruka::Vreme(80)));
+            // prvo pitanje neka bude sa ponudjenim odgovorima, a drugo bez njih
+            if k == "pitanja" && p.zadatak.as_ref().unwrap().trazi_tekst() == (n == 2) && seme < 39 {
+                continue;
+            }
+            p.primi(0, &Poruka::Taster(Taster::Dole));
+            g.napred(0.1);
+            zapisi(&g, format!("{k}{n}"));
+            let p = g.drustvo.p.as_mut().unwrap();
+            p.primi(0, &Poruka::Odustani);
+            zapisi(&g, format!("{k}{n}-posle"));
+            let p = g.drustvo.p.as_mut().unwrap();
+            while p.faza == Faza::Nudi { let i = p.igra; p.primi(i, &Poruka::Preskoci); }
+            zapisi(&g, format!("{k}{n}-ishod"));
+            break;
+        }
+    }
+    let mut g = nova(Istorija::default(), 3);
+    g.op.prikaz = if w * 3 > h * 4 || h > w { Nacin::Siroko } else { Nacin::Original };
+    g.dodir = h > w || w > 2 * h;
+    g.op.krupno = g.dodir || std::env::var_os("KRUPNO").is_some();
+    g.pocni(false);
+    g.ekran(w, h);
+    g.drustvo_prozor(true);
+    let (x, y) = g.na_ekranu(222.0 + 390.0, 139.0 + 205.0);
+    g.pritisak(x, y);
+    for i in [2, 6, 7] {
+        let (x, y) = g.na_ekranu(222.0 + 65.0 + 91.0 * (i % 5) as f32, 139.0 + 75.0 + 88.0 * (i / 5) as f32);
+        g.pritisak(x, y);
+    }
+    zapisi(&g, "izbor".into());
+    // i sam kviz: pitanje sa ponudjenim odgovorima, pre i posle pogresnog odgovora
+    for seme in [5, 6, 9] {
+        let mut g = nova(Istorija::default(), seme);
+        g.op.prikaz = if w * 3 > h * 4 || h > w { Nacin::Siroko } else { Nacin::Original };
+        g.dodir = h > w || w > 2 * h;
+        g.op.krupno = g.dodir || std::env::var_os("KRUPNO").is_some();
+        let ima: HashSet<(u8, u8)> = g.pitanja.iter().filter(|p| !p.slovo.is_empty()).map(|p| (p.nivo, p.kategorija)).collect();
+        g.pitanja.retain(|p| !p.slovo.is_empty() || !ima.contains(&(p.nivo, p.kategorija)));
+        g.pocni(false);
+        g.ekran(w, h);
+        let mut b = Robot::new(seme, 100);
+        while !(g.unos_ukljucen && g.ponudjeni().is_some()) {
+            g.napred(0.2);
+            if !(g.unos_ukljucen && g.ponudjeni().is_some()) {
+                b.igraj(&mut g);
+            }
+        }
+        g.taster(Taster::Dole);
+        g.napred(0.1);
+        zapisi(&g, format!("kviz{seme}"));
+        g.taster(Taster::Potvrda);
+        (0..60).for_each(|_| g.napred(0.05));
+        zapisi(&g, format!("kviz{seme}-posle"));
     }
     std::fs::write(f, s).unwrap();
 }
@@ -911,7 +1029,7 @@ fn telefon_se_igra_samo_prstom() {
                 assert!(!g.trazi_tekst());
                 break;
             }
-            if g.unos_ukljucen {
+            if g.unos_ukljucen && g.ponudjeni().is_none() {
                 let bilo = g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_uppercase();
                 assert!(g.trazi_tekst(), "{ime}: nema tastature za {bilo}");
                 for c in bilo.chars() {
@@ -1149,6 +1267,8 @@ fn obrnute_strelice_u_drustvu() {
     g.drustvo_prozor(true);
     g.drustvo.igraci = vec![("Ana".into(), 1)];
     g.drustvo.duzina = 1;
+    // samo slagalice
+    g.drustvo.bez = klikeri::partija::IZ_KVIZA.iter().map(|x| x.0).chain(klikeri::igraonica::OPISI.iter().map(|o| o.kljuc)).filter(|k| *k != "slagalica").map(String::from).collect();
     g.taster(Taster::Potvrda);
     g.taster(Taster::Potvrda);
     // postavi slagalicu na prvo polje
@@ -1230,7 +1350,7 @@ fn tv_kucaj_tastaturu(g: &mut Igra, tekst: &str, potvrdi: bool) {
                         "U redu" => Taster::Potvrda,
                         _ => Taster::Slovo(s.chars().next().unwrap()),
                     };
-                    if let Some((kx, ky)) = g.mesto_dirke(t) {
+                    if let Some((kx, ky)) = g.mesto_dirke(t).map(|m| g.u_traku(m)) {
                         let d = (kx - ox).abs() + (ky - cy).abs();
                         if d < min_d {
                             min_d = d;
@@ -1350,6 +1470,13 @@ fn tv_daljinski_ceo_kviz() {
             continue;
         }
         if g.unos_ukljucen {
+            if g.ponudjeni().is_some() {
+                assert!(!g.trazi_tekst());
+                let i = klikeri::ponuda::izabran(&g.trenutno_pitanje().slovo).unwrap();
+                (0..=i).for_each(|_| g.taster(Taster::Dole));
+                g.taster(Taster::Potvrda);
+                continue;
+            }
             assert!(g.trazi_tekst(), "ekran-tastatura mora biti aktivna na TV-u");
             let odg = g.trenutno_pitanje().odgovor.split(';').next().unwrap().to_string();
             if !kucao_brisi {
@@ -1522,7 +1649,7 @@ fn tv_daljinski_drustvo() {
         (x, (y1 + y2) / 2.0)
     };
     let idi_na = |g: &mut Igra, tx: f32, ty: f32| {
-        let (ex, ey) = g.na_ekranu(222.0 + tx, 139.0 + ty);
+        let (ex, ey) = g.u_traku(g.na_ekranu(222.0 + tx, 139.0 + ty));
         for _ in 0..20 {
             let (cx, cy) = fokus_centar(g);
             if (cx - ex).abs() < 25.0 && (cy - ey).abs() < 20.0 {
@@ -1551,11 +1678,11 @@ fn tv_daljinski_drustvo() {
     assert!(!g.trazi_tekst());
     assert!(g.drustvo.igraci[0].0.ends_with("Mika"));
 
-    // izaberi duzinu 1 (dugme "1" je na (317, 91)) pa "Pocni igru" na (393, 197)
-    idi_na(&mut g, 317.0, 91.0);
+    // izaberi duzinu 1 (dugme "1" je na (317, 91)) pa "Pocni igru" na (393, 170)
+    idi_na(&mut g, 317.0, 83.0);
     g.taster(Taster::Potvrda);
     assert_eq!(g.drustvo.duzina, 1);
-    idi_na(&mut g, 393.0, 197.0);
+    idi_na(&mut g, 393.0, 170.0);
     g.taster(Taster::Potvrda);
     assert!(g.drustvo.p.is_some(), "partija u drustvu mora da pocne preko TV daljinskog");
     b.vidi(&mut g);
@@ -1628,7 +1755,8 @@ fn tv_sistemska_tastatura_i_raspored() {
     g.taster(Taster::Izlaz);
     assert!(!g.podesava);
 
-    // izaberi pitanje i dodji do unosa odgovora
+    // izaberi pitanje i dodji do unosa odgovora; kucaju se samo pitanja bez ponudjenih odgovora
+    g.pitanja.retain(|p| p.slovo.is_empty());
     g.taster(Taster::Potvrda);
     while !g.unos_ukljucen {
         g.napred(0.2);
@@ -1726,7 +1854,7 @@ fn voditelj_u_drustvu() {
         g.napred(0.1);
         for d in &g.dogadjaji {
             match d {
-                Dogadjaj::Najava(s) => {
+                Dogadjaj::Najava(s) | Dogadjaj::Lice(s) => {
                     ima_zvuk(s);
                     nosi += (s.starts_with("K019") || s.starts_with("K02") && s[..4] <= *"K023") as usize;
                     najave.insert(s[..4].to_string());
@@ -1744,4 +1872,28 @@ fn voditelj_u_drustvu() {
     assert!(nosi >= 12, "najavljeno samo {nosi} polja");
     // otkucaji, pomeranje krstica, spustanje i brojanje bodova
     assert!([7, 3, 4, 2].iter().all(|n| efekti.contains(n)), "{efekti:?}");
+}
+
+/// AI glas iz verzije 1.1.0: nova pitanja se cuju, a u podesavanjima mogu da se utisaju bez ponovnog pokretanja.
+#[test]
+fn ai_glas_se_ukljucuje_i_iskljucuje() {
+    let mut g = nova(Istorija::default(), 1);
+    if g.kat.ai_glas.is_empty() {
+        return;
+    }
+    assert!(g.op.ima_ai_glas && g.op.ai_glas);
+    let ima = |g: &Igra| ["N1_P01_12", "N4_P03_17", "N3_A01_20", "M_01"].map(|i| g.kat.zvuk.contains_key(i));
+    assert_eq!(ima(&g), [true; 4]);
+    let svih = g.kat.zvuk.len();
+    // red u kartici Zvuk
+    g.podesavanja(true);
+    let (k, y) = klikeri::opcije::mesto_reda(&g.op, klikeri::opcije::AI_GLAS).unwrap();
+    let (a, c) = klikeri::opcije::sredina_kartice(k);
+    g.pritisak(222. + a, 139. + c);
+    g.pritisak(222. + 380., 139. + y);
+    assert!(!g.op.ai_glas);
+    assert_eq!(ima(&g), [false; 4]);
+    assert!(g.op.pisi().contains("ai_glas 0"));
+    g.pritisak(222. + 380., 139. + y);
+    assert_eq!((g.kat.zvuk.len(), ima(&g)), (svih, [true; 4]));
 }

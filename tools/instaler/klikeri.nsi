@@ -1,6 +1,10 @@
 ; Windows instaler: za trenutnog korisnika, bez administratorskih prava
 Unicode true
-SetCompressor /SOLID lzma
+!ifdef LICNO ; sa AI slikama i snimcima ima oko 1 GB vec sazetih podataka
+  SetCompressor zlib
+!else
+  SetCompressor /SOLID lzma
+!endif
 !include MUI2.nsh
 !include FileFunc.nsh
 !include LogicLib.nsh

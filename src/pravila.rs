@@ -253,6 +253,14 @@ impl Slagalica {
         }
         s
     }
+    /// Svaki put drugaciji raspored koji se sigurno moze sloziti.
+    pub fn slucajna(r: &mut Slucaj) -> Self {
+        let mut s = Slagalica(Self::RESENO);
+        while !s.resiva() || s.pogresnih() < 12 {
+            r.promesaj(&mut s.0);
+        }
+        s
+    }
     pub fn resiva(&self) -> bool {
         let v: Vec<u8> = self.0.iter().copied().filter(|v| *v != 0).collect();
         let inv = (0..15).flat_map(|i| (i + 1..15).map(move |j| (i, j))).filter(|(i, j)| v[*i] > v[*j]).count();

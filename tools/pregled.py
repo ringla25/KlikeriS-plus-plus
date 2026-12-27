@@ -44,7 +44,7 @@ def slika(n):
         if os.path.exists(f): a.alpha_composite(Image.open(f).convert('RGBA').resize((w,h)))
         if m: a.putalpha(Image.open(f'{D}/nova/img/{n}~M.png').convert('L').resize((w,h)))
         return a
-    f=f'{D}/nova/img/{n}.png'; return Image.open(f).convert('RGBA') if os.path.exists(f) else original(n)
+    f=f'{D}/nova/img/{n}.png'; f=f if os.path.exists(f) else f[:-3]+'jpg'; return Image.open(f).convert('RGBA') if os.path.exists(f) else original(n)
 PIS={'Ruka':(T+'/pismo/Boogaloo-Regular.ttf',1),'Strip':(T+'/pismo/ComicRelief-Bold.ttf',68/84),'Opt':(T+'/pismo/Belleza-Regular.ttf',80/84)}
 font=functools.lru_cache(60)(lambda v:ImageFont.truetype('/usr/share/fonts/liberation/LiberationSans-Regular.ttf',max(6,v)) if os.path.exists('/usr/share/fonts/liberation/LiberationSans-Regular.ttf') else ImageFont.load_default(max(6,v)))
 ruka=functools.lru_cache(90)(lambda p,v:ImageFont.truetype(PIS[p][0],max(4,round(v*PIS[p][1]))))

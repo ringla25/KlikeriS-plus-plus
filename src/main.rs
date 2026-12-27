@@ -158,7 +158,8 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
             "--podaci" => dir = a.next().map(PathBuf::from),
             "--cuvanje" => _ = a.next().map(|d| CUVANJE.set(d.into())),
             "--dodir" => dodir = true,
-            "--tv" => daljinski = true,
+            "--tv" => (daljinski, dodir) = (true, false),
+            "--telefon" => (daljinski, dodir) = (false, true),
             "--apk" => {
                 let igra = std::env::current_exe().ok().and_then(|e| Some(e.canonicalize().ok()?.parent()?.to_path_buf())).ok_or("ne znam gde je igra")?;
                 match napravi_apk(&igra, a.next().map(PathBuf::from), |_| {}) {
@@ -215,6 +216,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     igra.op.tv_rezim = daljinski;
     igra.op = igra.op.clone().sa_novim_izgledom(!igra.kat.remake);
     citaj_podesavanja(&mut igra, &std::fs::read_to_string(podesavanja()).unwrap_or_default());
+    igra.primeni_glas();
     igra.dodir = dodir;
     if daljinski {
         igra.postavi_tv();
@@ -222,7 +224,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     if let Some(n) = nacin {
         igra.op.prikaz = n;
     }
-    igra.op.ceo_ekran = TELEFON || (TV && !prozor) || igra.op.ceo_ekran && !prozor;
+    igra.op.ceo_ekran = TELEFON && (daljinski || igra.op.ceo_ekran) || (TV && !prozor) || igra.op.ceo_ekran && !prozor;
 
     let mut ekran = sdl::Ekran::otvori(igra.op.ceo_ekran, vel.0, vel.1)?;
     if let Some(mut s) = iz.skladiste.citaj("nova/ikona.png").and_then(|d| png::ucitaj(&d)) {
@@ -235,6 +237,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
     // bez zvucne kartice igra radi dalje, samo tiho
     let zvucnik = sdl::Zvucnik::otvori(zvuk.mikser()).map_err(|e| eprintln!("zvuk ne radi: {e}")).ok();
     let mut platno = crtanje::Platno::novo(iz.clone());
+    platno.brzo = TELEFON || daljinski || std::env::var_os("KLIKERI_BRZO").is_some();
     prilagodi(&mut platno, &mut igra, &ekran);
     if dnevnik {
         eprintln!("{} {} {:?}", ekran.opis(), zvucnik.as_ref().map_or("zvuk=nema".into(), |z| z.opis()), ekran.velicina());
@@ -303,12 +306,12 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 }
                 Ulaz::Mis(x, y) => {
                     igra.postavi_dzojstik(false);
-                    mis = platno.u_igru(&ekran, x, y);
+                    mis = igra.iz_trake(platno.u_igru(&ekran, x, y));
                     igra.mis(mis.0, mis.1);
                 }
                 Ulaz::Pritisak(x, y) => {
                     igra.postavi_dzojstik(false);
-                    mis = platno.u_igru(&ekran, x, y);
+                    mis = igra.iz_trake(platno.u_igru(&ekran, x, y));
                     // sakrivena sistemska tastatura se vraca dodirom na polje za unos
                     if sakrivena_ime && igra.mesto_unosa().is_some_and(|(a, b, w, h)| mis.0 >= a && mis.0 < a + w && mis.1 >= b && mis.1 < b + h) {
                         ekran.tekst_unos(true, None);
@@ -318,7 +321,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                     igra.pritisak(mis.0, mis.1);
                 }
                 Ulaz::Otpust(x, y) => {
-                    mis = platno.u_igru(&ekran, x, y);
+                    mis = igra.iz_trake(platno.u_igru(&ekran, x, y));
                     igra.otpust(mis.0, mis.1);
                     if TELEFON {
                         // podignut prst nije vise ni nad cim
@@ -416,6 +419,14 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                     platno.otvori_snimak(&s);
                     zvuk.pusti(Kanal::Voditelj, &s);
                 }
+                Dogadjaj::Lice(s) => {
+                    platno.otvori_snimak(&s);
+                    zvuk.pusti(Kanal::Najava, &s);
+                }
+                Dogadjaj::StaniLice => {
+                    platno.stani_snimak();
+                    zvuk.stani(Kanal::Najava);
+                }
                 Dogadjaj::StaniSnimak => {
                     platno.stani_snimak();
                     zvuk.stani(Kanal::Voditelj);
@@ -423,7 +434,7 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
                 Dogadjaj::Sacuvaj => sacuvaj(cuvanje(), igra.ist.pisi()),
                 Dogadjaj::Liste => sacuvaj(liste(), igra.mini.liste.pisi()),
                 Dogadjaj::Podesavanja => {
-                    if ekran.ceo != igra.op.ceo_ekran && !TELEFON {
+                    if ekran.ceo != igra.op.ceo_ekran {
                         ekran.ceo_ekran(igra.op.ceo_ekran);
                     }
                     zvuk.jacine(igra.op.jacine);
@@ -505,9 +516,9 @@ fn pokreni(a: Vec<String>) -> Result<(), String> {
         let mut scena = igra.scena();
         if dzojstik.pokazivac() {
             // pokazivac desnog stika: kliker sa belim obodom
-            let (x, y) = mis;
+            let (x, y) = igra.u_traku(mis);
             scena.push(Crtez::Slika("ST_POLJE_B".into(), x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 1.0, 1.0]));
-            scena.push(Crtez::Slika(if igra.klikabilno(x, y) { "KLIK_R" } else { "KLIK_B" }.into(), x - 7.0, y - 7.0, 14.0, 14.0, [0.0, 0.0, 1.0, 1.0]));
+            scena.push(Crtez::Slika(if igra.klikabilno(mis.0, mis.1) { "KLIK_R" } else { "KLIK_B" }.into(), x - 7.0, y - 7.0, 14.0, 14.0, [0.0, 0.0, 1.0, 1.0]));
         }
         merac.1 += 1;
         if merac.0.elapsed() >= Duration::from_millis(500) {
@@ -551,6 +562,7 @@ fn radnja(r: Radnja, igra: &mut Igra, mis: &mut (f32, f32)) {
 fn prilagodi(platno: &mut crtanje::Platno, igra: &mut Igra, e: &sdl::Ekran) {
     let (w, h) = e.velicina();
     igra.ekran(w, h);
+    platno.crt = igra.op.crt;
     platno.izgled(igra.op.boje(), igra.op.rub as f32 / 100.0);
     platno.prilagodi(e, igra.nacin(), igra.platno(), igra.uvecanje(), igra.op.grafika);
 }

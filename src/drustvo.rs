@@ -1,17 +1,20 @@
 //! Ekran igre za jednog do pet igraca: meni, polja sa brojevima, zadatak, kradja, tabla sa klikerima i kraj.
 //! Sva pravila su u partija.rs; odavde partiji idu samo poruke. Koordinate su u sredisnjem panelu.
 use crate::igra::{Crtez, Dogadjaj, Katalog, Taster, TABLA_X, TABLA_Y};
-use crate::igraonica::{crtaj_listu, crtaj_upis, kucaj, Mera, DESNO, LEVO};
+use crate::igraonica::{crtaj_listu, crtaj_upis, ime_ikone, kucaj, Mera, DESNO, LEVO, OPISI};
 use crate::liste::{sredi_ime, Liste, Upis};
 use crate::partija::*;
 use crate::ploca::*;
 use crate::pravila::{Pitanje, PROVIDAN};
 use crate::zadatak::{SIRINA, VISINA};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 
 /// Slova u imenima slika klikera, po broju boje.
 const SLOVO: [&str; 7] = ["T", "R", "G", "B", "Y", "M", "T"];
 const VELIKA: Mesto = Mesto { x: 17.0, y: 42.0, k: 0.915, suf: "" };
+/// zadaci iz kviza stoje na svojoj originalnoj tabli, preko celog panela i trake ispod njega
+const PUNA: Mesto = Mesto { x: 0.0, y: 0.0, k: 1.0, suf: "" };
+const U_TRACI: Polje = (374.0, 407.0, 88.0, 30.0);
 const MALA: Mesto = Mesto { x: 15.0, y: 42.0, k: 0.76, suf: "" };
 const CILJ_K: Mesto = Mesto { x: 430.0, y: 318.0, k: 0.115, suf: "@4" };
 const CILJ: Mesto = Mesto { x: 17.0, y: 277.0, k: 0.235, suf: "@4" };
@@ -29,6 +32,12 @@ pub enum Akcija {
     Duzina(usize),
     Kazna,
     Lista,
+    /// podmeni u kome se bira sta sme da dodje
+    Igre,
+    Sme(usize),
+    Sve(bool),
+    Strana(usize),
+    Gotovo,
     Pocni,
     Dalje,
     Pokusaj,
@@ -97,13 +106,20 @@ pub struct Drustvo {
     /// objasnjenje postavljanja se kaze samo prvi put u partiji
     objasnio: bool,
     nizom: i32,
+    /// kljucevi igara koje ne zele, i strana podmenija ako je otvoren
+    pub bez: BTreeSet<String>,
+    bira: Option<usize>,
+    /// mini igre koje postoje na ovom uredjaju
+    pub mini: Vec<usize>,
+    /// ima snimaka voditelja, pa se crta i televizor
+    pub ima_lice: bool,
 }
 impl Default for Drustvo {
     fn default() -> Self {
         Drustvo {
             igraci: vec![(String::new(), 1), (String::new(), 2)], duzina: 5, daljinski: false, krupno: false, fokus: None, meni_fokus: None, izbor_polje: None, dugme_fokus: 0, p: None, prekid: None, javlja: vec![], zatvori: false, dan: 0, nad: (-1.0, -1.0), t: 0.0, ms: 0.0,
             gleda: 0.0, tabla: false, kursor: (2, 2), upis: None, lista: None, uzvika: 0,
-            kazna: false, na_tabli: false, prikaz: vec![], do_boda: 0.0, red_najava: VecDeque::new(), govori: 0.0, traje: HashMap::new(), objasnio: false, nizom: 0,
+            kazna: false, na_tabli: false, prikaz: vec![], do_boda: 0.0, red_najava: VecDeque::new(), govori: 0.0, traje: HashMap::new(), objasnio: false, nizom: 0, bez: BTreeSet::new(), bira: None, mini: vec![], ima_lice: false,
         }
     }
 }
@@ -146,6 +162,8 @@ impl Drustvo {
         format!("solo{}", self.duzina)
     }
     fn ucitaj(&mut self, l: &Liste) {
+        self.bez = l.bez.clone();
+        self.bira = None;
         if !l.drustvo.is_empty() {
             self.igraci = l.drustvo.clone();
             self.duzina = l.duzina.clamp(1, DUZINA);
@@ -183,12 +201,12 @@ impl Drustvo {
     }
     fn pocni(&mut self, l: &mut Liste, kat: &Katalog, pitanja: &[Pitanje], seme: u64) {
         self.igraci.iter_mut().for_each(|i| i.0 = sredi_ime(&i.0));
-        (l.drustvo, l.duzina, l.kazna) = (self.igraci.clone(), self.duzina, self.kazna);
+        (l.drustvo, l.duzina, l.kazna, l.bez) = (self.igraci.clone(), self.duzina, self.kazna, self.bez.clone());
         self.javlja.push(Dogadjaj::Liste);
         let ekipa: Vec<(String, u8)> = self.igraci.iter().enumerate().map(|(i, x)| (if x.0.is_empty() { format!("Igrač {}", i + 1) } else { x.0.clone() }, x.1)).collect();
-        let mut p = Partija::nova(&ekipa, self.duzina, seme, kat, pitanja);
+        let mut p = Partija::nova(&ekipa, self.duzina, seme, kat, pitanja, &self.bez);
         p.kazna = self.kazna && !p.sam();
-        self.traje = kat.anim.iter().flat_map(|(b, v)| v.iter().enumerate().map(move |(i, t)| (format!("K0{b:02x}_{}", i + 1), *t as f32))).collect();
+        self.traje = kat.anim.iter().flat_map(|(b, v)| v.iter().enumerate().map(move |(i, t)| (format!("K{b:03}_{}", i + 1), *t as f32))).collect();
         (self.prikaz, self.do_boda, self.objasnio, self.nizom) = (vec![0; p.igraci.len()], 0.0, false, 0);
         self.kursor = (p.mreza.n / 2, p.mreza.n / 2);
         (self.p, self.fokus, self.gleda, self.tabla) = (Some(p), None, 0.0, false);
@@ -197,7 +215,8 @@ impl Drustvo {
     fn reci(&mut self, ime: String) {
         self.red_najava.clear();
         self.govori = self.traje.get(&ime).copied().unwrap_or(0.0);
-        self.javlja.push(Dogadjaj::Najava(ime));
+        // za ono sto postoji i kao snimak, voditelj se vidi na televizoru
+        self.javlja.push(if self.traje.contains_key(&ime) { Dogadjaj::Lice(ime) } else { Dogadjaj::Najava(ime) });
     }
     /// Kaze kad zavrsi ono sto sada govori.
     fn reci_posle(&mut self, ime: String) {
@@ -206,7 +225,7 @@ impl Drustvo {
     fn cuti(&mut self) {
         self.red_najava.clear();
         self.govori = 0.0;
-        self.javlja.push(Dogadjaj::StaniNajavu);
+        self.javlja.push(Dogadjaj::StaniLice);
     }
     /// Jedan od snimaka `K{broj}_1..n`, svaki put drugi.
     fn snimak(&mut self, broj: &str, n: usize) -> String {
@@ -224,6 +243,7 @@ impl Drustvo {
                 Javlja::Zvuk(n) => self.javlja.push(Dogadjaj::Efekat(n)),
                 Javlja::Govor(s) => {
                     (self.govori, _) = (0.0, self.red_najava.clear());
+                    self.javlja.push(Dogadjaj::StaniLice);
                     self.javlja.push(Dogadjaj::Najava(s));
                 }
                 Javlja::StaniGovor => self.cuti(),
@@ -286,7 +306,7 @@ impl Drustvo {
                 self.izbor_polje = p.polja.iter().position(|z| !z.otvoreno);
             }
             // ko je upravo stavio poslednji kliker, treba i da vidi sta je dobio
-            if matches!(pre, Faza::Postavlja | Faza::Ishod) && matches!(faza, Faza::Izbor | Faza::Kraj) {
+            if matches!(pre, Faza::Postavlja | Faza::Ishod) && faza == Faza::Izbor || faza == Faza::Kraj {
                 self.gleda = 1.8;
             }
         }
@@ -415,6 +435,8 @@ impl Drustvo {
             Faza::Redosled => vec![dalje("Počni")],
             Faza::Izbor => vec![d((388.0, 13.0, 94.0, 24.0), if self.tabla { "Brojevi" } else { "Klikeri" }, "PLA", Akcija::Tabla)],
             Faza::Najava => vec![dalje("Počni")],
+            Faza::Zadatak if self.puna() => vec![d(U_TRACI, "Odustani", "NAR", Akcija::Odustani)],
+            Faza::Ishod if self.puna() => vec![d(U_TRACI, "Dalje", "ZEL", Akcija::Dalje)],
             Faza::Zadatak if self.mala() => vec![d((419.0, 240.0, 76.0, 26.0), "Odustani", "NAR", Akcija::Odustani)],
             Faza::Zadatak => vec![d((17.0, 322.0, 92.0, 26.0), "Odustani", "NAR", Akcija::Odustani)],
             Faza::Nudi => vec![d((122.0, 214.0, 120.0, 32.0), "Pokušavam", "ZEL", Akcija::Pokusaj), d((260.0, 214.0, 120.0, 32.0), "Preskačem", "NAR", Akcija::Preskoci)],
@@ -423,7 +445,36 @@ impl Drustvo {
             Faza::Kraj => vec![d((118.0, 314.0, 122.0, 30.0), "Nova partija", "ZEL", Akcija::Nova), d((262.0, 314.0, 122.0, 30.0), "Nazad u kviz", "PLA", Akcija::Napusti)],
         }
     }
+    /// Sve sto moze da se iskljuci: kljuc, ime i ikona.
+    fn ponuda(&self) -> Vec<(&'static str, &'static str, String)> {
+        let kviz = IZ_KVIZA.iter().zip([1, 5, 3, 2]).map(|(x, n)| (x.0, x.1, format!("UI_SIRINIVO{n}")));
+        kviz.chain(self.mini.iter().map(|i| (OPISI[*i].kljuc, OPISI[*i].ime, ime_ikone(*i)))).collect()
+    }
+    fn na_strani(&self) -> usize {
+        if self.krupno { 12 } else { 15 }
+    }
+    /// Mesto ikone u podmeniju, po redu na strani.
+    fn ikona(&self, i: usize) -> Polje {
+        if self.krupno { (36.0 + 116.0 * (i % 4) as f32, 46.0 + 90.0 * (i / 4) as f32, 82.0, 66.0) } else { (36.0 + 91.0 * (i % 5) as f32, 48.0 + 88.0 * (i / 5) as f32, 68.0, 58.0) }
+    }
+    fn dugmad_izbora(&self, strana: usize) -> Vec<Dugme> {
+        let (svih, na) = (self.ponuda().len(), self.na_strani());
+        let mut o: Vec<Dugme> = (strana * na..svih.min((strana + 1) * na)).map(|i| d(self.ikona(i % na), "", "", Akcija::Sme(i))).collect();
+        let strana_ima = svih.div_ceil(na);
+        o.push(d((24.0, 316.0, 62.0, 27.0), "Sve", "PLA", Akcija::Sve(true)));
+        o.push(d((91.0, 316.0, 84.0, 27.0), "Nijedna", "PLA", Akcija::Sve(false)));
+        o.push(d((192.0, 316.0, 36.0, 27.0), "‹", "PLA", Akcija::Strana((strana + strana_ima - 1) % strana_ima)));
+        o.push(d((288.0, 316.0, 36.0, 27.0), "›", "PLA", Akcija::Strana((strana + 1) % strana_ima)));
+        o.push(d((374.0, 315.0, 92.0, 29.0), "Gotovo", if self.ukljuceno() > 0 { "ZEL" } else { "SIV" }, Akcija::Gotovo));
+        o
+    }
+    fn ukljuceno(&self) -> usize {
+        self.ponuda().iter().filter(|x| !self.bez.contains(x.0)).count()
+    }
     fn dugmad_menija(&self) -> Vec<Dugme> {
+        if let Some(s) = self.bira {
+            return self.dugmad_izbora(s);
+        }
         let mut o = vec![];
         for i in 0..self.igraci.len() {
             let y = 52.0 + 33.0 * i as f32;
@@ -438,13 +489,15 @@ impl Drustvo {
         }
         for n in 1..=DUZINA {
             let (a, b) = ((n - 1) % 5, (n - 1) / 5);
-            o.push(d((300.0 + 38.0 * a as f32, 78.0 + 30.0 * b as f32, 34.0, 26.0), n.to_string(), if n == self.duzina { "ZUT" } else { "PLA" }, Akcija::Duzina(n)));
+            o.push(d((300.0 + 38.0 * a as f32, 70.0 + 29.0 * b as f32, 34.0, 26.0), n.to_string(), if n == self.duzina { "ZUT" } else { "PLA" }, Akcija::Duzina(n)));
         }
-        o.push(d((318.0, 174.0, 150.0, 38.0), "Počni igru", "ZEL", Akcija::Pocni));
+        o.push(d((318.0, 151.0, 150.0, 38.0), "Počni igru", "ZEL", Akcija::Pocni));
+        let (da, svih) = (self.ukljuceno(), self.ponuda().len());
+        o.push(d((300.0, 194.0, 186.0, 25.0), if da == svih { "Izbor igara: sve".into() } else { format!("Izbor igara: {da} od {svih}") }, if da == svih { "PLA" } else { "ZUT" }, Akcija::Igre));
         if self.igraci.len() == 1 {
             o.push(d((58.0, 126.0, 186.0, 26.0), "Najbolji rezultati", "ZUT", Akcija::Lista));
         } else {
-            o.push(d((300.0, 219.0, 186.0, 25.0), if self.kazna { "Kazna za krađu: DA" } else { "Kazna za krađu: NE" }, if self.kazna { "CRV" } else { "PLA" }, Akcija::Kazna));
+            o.push(d((300.0, 223.0, 186.0, 25.0), if self.kazna { "Kazna za krađu: DA" } else { "Kazna za krađu: NE" }, if self.kazna { "CRV" } else { "PLA" }, Akcija::Kazna));
         }
         o
     }
@@ -468,13 +521,17 @@ impl Drustvo {
     fn mala(&self) -> bool {
         !self.krupno && self.mini_zadatak()
     }
+    fn puna(&self) -> bool {
+        self.p.as_ref().is_some_and(|p| matches!(p.faza, Faza::Zadatak | Faza::Ishod | Faza::Nudi) && p.zadatak.as_ref().is_some_and(|z| z.puna()))
+    }
     fn mesto(&self) -> Mesto {
-        if self.mala() { MALA } else { VELIKA }
+        if self.puna() { PUNA } else if self.mala() { MALA } else { VELIKA }
     }
     fn u_zadatku(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         let m = self.mesto();
         let (a, b) = ((x - m.x) / m.k, (y - m.y) / m.k);
-        ((0.0..SIRINA).contains(&a) && (0.0..VISINA).contains(&b)).then_some((a, b))
+        let (w, h) = if self.puna() { (518.0, 440.0) } else { (SIRINA, VISINA) };
+        ((0.0..w).contains(&a) && (0.0..h).contains(&b)).then_some((a, b))
     }
     /// Broj kolona i redova za toliko polja, i velicina jednog.
     fn resetka(n: usize) -> (usize, usize, f32, f32) {
@@ -573,6 +630,35 @@ impl Drustvo {
             Akcija::Duzina(n) => self.duzina = n,
             Akcija::Kazna => self.kazna = !self.kazna,
             Akcija::Lista => self.lista = Some(None),
+            Akcija::Igre => (self.bira, self.fokus, self.meni_fokus) = (Some(0), None, Some(0)),
+            Akcija::Sme(i) => {
+                if let Some((k, ..)) = self.ponuda().get(i) {
+                    if !self.bez.remove(*k) {
+                        self.bez.insert(k.to_string());
+                    }
+                }
+            }
+            Akcija::Sve(da) => {
+                // iskljuceno ostaje i ono cega na ovom uredjaju nema
+                for (k, ..) in self.ponuda() {
+                    if da { _ = self.bez.remove(k) } else { _ = self.bez.insert(k.into()) }
+                }
+            }
+            Akcija::Strana(s) => {
+                self.bira = Some(s);
+                if self.daljinski {
+                    // fokus ostaje na istoj strelici, i kad na poslednjoj strani ima manje ikona
+                    let desno = self.meni_fokus.and_then(|f| self.dugmad_izbora(s).len().checked_sub(f)).is_some_and(|k| k == 2);
+                    self.meni_fokus = Some(self.dugmad_izbora(s).len() - if desno { 2 } else { 3 });
+                }
+            }
+            Akcija::Gotovo if self.ukljuceno() == 0 => self.javlja.push(Dogadjaj::Efekat(8)),
+            Akcija::Gotovo => {
+                self.bira = None;
+                l.bez = self.bez.clone();
+                self.javlja.push(Dogadjaj::Liste);
+                self.meni_fokus = self.dugmad_menija().iter().position(|q| q.a == Akcija::Igre);
+            }
             Akcija::Pocni => self.pocni(l, kat, pitanja, seme),
             Akcija::Dalje => _ = self.posalji(Poruka::Dalje),
             Akcija::Pokusaj => _ = self.posalji(Poruka::Pokusaj),
@@ -584,6 +670,34 @@ impl Drustvo {
             Akcija::Ostani => self.prekid = None,
             Akcija::Upisi => self.upisi(l),
             Akcija::NeUpisuj => (self.upis, self.lista) = (None, None),
+        }
+    }
+    /// Strelice i OK u meniju i podmeniju, za daljinski.
+    fn taster_menija(&mut self, t: Taster, l: &mut Liste, kat: &Katalog, pitanja: &[Pitanje], seme: u64) {
+        let dugmad = self.dugmad_menija();
+        let polja: Vec<(usize, Polje)> = dugmad.iter().enumerate().map(|(i, q)| (i, q.p)).collect();
+        match t {
+            Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
+                let (dx, dy) = match t {
+                    Taster::Levo => (-1.0, 0.0),
+                    Taster::Desno => (1.0, 0.0),
+                    Taster::Gore => (0.0, -1.0),
+                    _ => (0.0, 1.0),
+                };
+                self.meni_fokus = pomeri_fokus(&polja, self.meni_fokus, dx, dy);
+                self.javlja.push(Dogadjaj::Efekat(11));
+            }
+            Taster::Potvrda | Taster::Razmak => {
+                let idx = self.meni_fokus.filter(|i| *i < dugmad.len()).or_else(|| dugmad.iter().position(|q| q.a == Akcija::Pocni)).unwrap_or(0);
+                let a = dugmad[idx].a;
+                self.javlja.push(Dogadjaj::Efekat(11));
+                self.uradi(a, l, kat, pitanja, seme);
+                let nova_len = self.dugmad_menija().len();
+                if let Some(m) = &mut self.meni_fokus {
+                    *m = (*m).min(nova_len.saturating_sub(1));
+                }
+            }
+            _ => {}
         }
     }
     pub fn taster(&mut self, t: Taster, l: &mut Liste, kat: &Katalog, pitanja: &[Pitanje], seme: u64) {
@@ -643,6 +757,23 @@ impl Drustvo {
             self.tabla = false;
             return;
         }
+        if let Some(s) = self.bira.filter(|_| self.p.is_none()) {
+            let strana = self.ponuda().len().div_ceil(self.na_strani());
+            let a = match t {
+                Taster::Izlaz | Taster::Potvrda if t == Taster::Izlaz || !self.daljinski => {
+                    if self.ukljuceno() == 0 && t == Taster::Izlaz {
+                        self.uradi(Akcija::Sve(true), l, kat, pitanja, seme);
+                    }
+                    Akcija::Gotovo
+                }
+                Taster::Levo if !self.daljinski => Akcija::Strana((s + strana - 1) % strana),
+                Taster::Desno if !self.daljinski => Akcija::Strana((s + 1) % strana),
+                _ if self.daljinski => return self.taster_menija(t, l, kat, pitanja, seme),
+                _ => return,
+            };
+            self.javlja.push(Dogadjaj::Efekat(11));
+            return self.uradi(a, l, kat, pitanja, seme);
+        }
         if t == Taster::Izlaz {
             return self.prekini(Prekid::Izlaz);
         }
@@ -654,32 +785,7 @@ impl Drustvo {
         }
         let Some(p) = &self.p else {
             if self.daljinski && self.fokus.is_none() {
-                let dugmad = self.dugmad_menija();
-                let polja: Vec<(usize, Polje)> = dugmad.iter().enumerate().map(|(i, q)| (i, q.p)).collect();
-                match t {
-                    Taster::Levo | Taster::Desno | Taster::Gore | Taster::Dole => {
-                        let (dx, dy) = match t {
-                            Taster::Levo => (-1.0, 0.0),
-                            Taster::Desno => (1.0, 0.0),
-                            Taster::Gore => (0.0, -1.0),
-                            _ => (0.0, 1.0),
-                        };
-                        self.meni_fokus = pomeri_fokus(&polja, self.meni_fokus, dx, dy);
-                        self.javlja.push(Dogadjaj::Efekat(11));
-                    }
-                    Taster::Potvrda | Taster::Razmak => {
-                        let idx = self.meni_fokus.filter(|i| *i < dugmad.len()).or_else(|| dugmad.iter().position(|q| q.a == Akcija::Pocni)).unwrap_or(0);
-                        let a = dugmad[idx].a;
-                        self.javlja.push(Dogadjaj::Efekat(11));
-                        self.uradi(a, l, kat, pitanja, seme);
-                        let nova_len = self.dugmad_menija().len();
-                        if let Some(m) = &mut self.meni_fokus {
-                            *m = (*m).min(nova_len.saturating_sub(1));
-                        }
-                    }
-                    _ => {}
-                }
-                return;
+                return self.taster_menija(t, l, kat, pitanja, seme);
             }
             return match (self.fokus, t) {
                 (_, Taster::Gore) => self.fokus = Some(self.fokus.map_or(0, |f| f.max(1) - 1)),
@@ -787,6 +893,38 @@ impl Drustvo {
     pub fn ime_sad(&self) -> Option<&String> {
         self.upis.as_ref().or_else(|| self.fokus.filter(|_| self.p.is_none()).map(|f| &self.igraci[f].0))
     }
+    /// Sta daljinski sada radi (kucanje opisuje igra.rs).
+    pub fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        if self.prekid.is_some() {
+            return vec![(K::GoreDole, "biraj"), (K::Ok, "potvrdi"), (K::Nazad, "nastavi igru")];
+        }
+        if self.lista.is_some() {
+            return vec![(K::Ok, "zatvori")];
+        }
+        if self.p.is_none() && self.bira.is_some() {
+            return vec![(K::Strelice, "biraj igru"), (K::Ok, "uključi ili isključi"), (K::Nazad, "gotovo")];
+        }
+        let Some(p) = &self.p else { return vec![(K::Strelice, "biraj"), (K::Ok, "uključi ili promeni"), (K::Nazad, "nazad u kviz")] };
+        if self.gleda > 0.0 {
+            return vec![(K::Ok, "dalje")];
+        }
+        if self.tabla {
+            return vec![(K::Ok, "nazad na brojeve")];
+        }
+        let mut v = match p.faza {
+            Faza::Redosled | Faza::Najava => vec![(K::Ok, "počni")],
+            Faza::Izbor => vec![(K::Strelice, "biraj broj"), (K::Ok, "otvori zadatak")],
+            Faza::Zadatak if p.cita > 0.0 => vec![(K::Nista, "Slušaj pitanje")],
+            Faza::Zadatak => p.zadatak.as_ref().map_or(vec![], |z| z.komande()),
+            Faza::Nudi => vec![(K::LevoDesno, "biraj"), (K::Ok, "potvrdi")],
+            Faza::Ishod | Faza::Providan => vec![(K::Ok, "dalje")],
+            Faza::Postavlja => vec![(K::Strelice, "pomeraj kliker"), (K::Ok, "spusti ga")],
+            Faza::Kraj => vec![(K::LevoDesno, "biraj"), (K::Ok, "potvrdi")],
+        };
+        v.push((K::Nazad, if p.faza == Faza::Zadatak { "odustani ili prekini" } else { "izlaz" }));
+        v
+    }
     pub fn trazi_tekst(&self) -> bool {
         if self.prekid.is_some() || self.lista.is_some() && self.upis.is_none() {
             return false;
@@ -814,13 +952,14 @@ impl Drustvo {
         let n = red.len();
         let na_potezu = self.p.as_ref().filter(|p| p.faza != Faza::Kraj).map(|p| p.igra);
         for (i, (ime, boja, bod)) in red.iter().enumerate() {
+            let k = if n == 3 { 1.08 } else { 1.25 };
             let (x, y, k) = if dugo && n > 3 {
                 (if i == 4 { 206.0 } else { 90.0 + 232.0 * (i % 2) as f32 }, 92.0 + 118.0 * (i / 2) as f32, 1.15)
             } else if dugo {
-                (315.0 - 95.0 * 1.25, 84.0 + 126.0 * i as f32, 1.25)
+                (315.0 - 95.0 * k, 84.0 + 101.0 * k * i as f32, k)
             } else if siroko {
                 if n <= 3 {
-                    (212.0 - 95.0 * 1.25, 84.0 + 126.0 * i as f32, 1.25)
+                    (212.0 - 95.0 * k, 84.0 + 101.0 * k * i as f32, k)
                 } else {
                     (if i == 4 { 117.0 } else { 14.0 + 202.0 * (i % 2) as f32 }, 104.0 + 112.0 * (i / 2) as f32, 1.02)
                 }
@@ -832,8 +971,25 @@ impl Drustvo {
         }
         // sat sa klikerima koji se tope
         let (x, y, k) = if siroko { (if dugo { 315.0 } else { 212.0 } - 77.0, 440.0, 1.0) } else { (105.0 - 77.0 * 0.76, 478.0, 0.76) };
+        let (x, y, k) = match self.mesto_tv(siroko, dugo) {
+            Some(_) if siroko => (if dugo { 352.0 } else { 240.0 }, 440.0, 1.0),
+            _ => (x, y, k),
+        };
         self.crtaj_sat(&mut o, x, y, k);
         o
+    }
+    /// Gde stoji televizor sa voditeljem i koliko je umanjen (okvir je 195x172).
+    pub fn mesto_tv(&self, siroko: bool, dugo: bool) -> Option<(f32, f32, f32)> {
+        if !self.ima_lice {
+            return None;
+        }
+        match (siroko, self.redovi().len()) {
+            (true, _) if dugo => Some((130.0, 428.0, 0.98)),
+            (true, _) => Some((22.0, 428.0, 0.98)),
+            (_, 1) => Some((10.0, 272.0, 0.98)),
+            (_, 2) => Some((41.0, 364.0, 0.64)),
+            _ => None,
+        }
     }
     #[allow(clippy::too_many_arguments)]
     fn semafor(&self, o: &mut Vec<Crtez>, na_potezu: bool, ime: &str, boja: u8, bod: i32, x: f32, y: f32, k: f32) {
@@ -918,10 +1074,22 @@ impl Drustvo {
     }
     /// Poruka u traci ispod table.
     fn poruka(&self) -> String {
-        let Some(p) = &self.p else { return "Klikni kliker da promeniš boju".into() };
+        if self.bira.is_some() && self.p.is_none() {
+            return if self.ukljuceno() == 0 { "Ostavi bar jednu igru!" } else { "Izaberi šta sme da dođe" }.into();
+        }
+        let Some(p) = &self.p else { return if self.daljinski { "OK na klikeru menja boju" } else { "Klikni kliker da promeniš boju" }.into() };
         let ime = &p.igraci[p.igra].ime;
+        if self.puna() && self.gleda <= 0.0 {
+            let upisuje = p.zadatak.as_ref().is_some_and(|z| z.trazi_tekst());
+            match p.faza {
+                Faza::Zadatak if upisuje => return String::new(),
+                Faza::Zadatak if p.cita <= 0.0 => return format!("{ime}, vredi {}", bodova(p.bodova())),
+                Faza::Ishod => return self.ishod(p),
+                _ => {}
+            }
+        }
         if self.gleda > 0.0 {
-            return if p.poslednji.is_some_and(|(x, y)| p.mreza.p[y * p.mreza.n + x] == PROVIDAN) { "Providan kliker smeta svima!".into() } else { "Klikni za nastavak".into() };
+            return if p.poslednji.is_some_and(|(x, y)| p.mreza.p[y * p.mreza.n + x] == PROVIDAN) { "Providan kliker smeta svima!".into() } else { if self.daljinski { "OK za nastavak" } else { "Klikni za nastavak" }.into() };
         }
         match p.faza {
             Faza::Redosled => "Redosled je izvučen".into(),
@@ -939,8 +1107,10 @@ impl Drustvo {
     /// Sredisnji panel sa okvirom u boji igraca.
     pub fn panel(&self, l: &Liste) -> Vec<Crtez> {
         let mut o = vec![Crtez::Slika(format!("MP_PLOCA_{}", SLOVO[self.boja_okvira() as usize]), -10.0, -13.0, 548.0, 412.0, CELA)];
-        sredina(&mut o, &self.poruka(), (108.0, 401.0, 356.0, 34.0), 21.0, LJUB);
+        let uz_dugme = self.puna() && self.gleda <= 0.0 && self.p.as_ref().is_some_and(|p| p.faza != Faza::Nudi);
+        sredina(&mut o, &self.poruka(), if uz_dugme { (98.0, 404.0, 268.0, 34.0) } else { (108.0, 401.0, 356.0, 34.0) }, 21.0, LJUB);
         match &self.p {
+            None if self.bira.is_some() => self.izbor_igara(&mut o),
             None => self.meni(&mut o),
             Some(p) if self.gleda > 0.0 => {
                 sredina(&mut o, "Klikeri na tabli", (20.0, 5.0, 464.0, 24.0), 21.0, CRV);
@@ -995,9 +1165,31 @@ impl Drustvo {
         }
         o
     }
+    fn izbor_igara(&self, o: &mut Vec<Crtez>) {
+        let (svi, strana, na) = (self.ponuda(), self.bira.unwrap_or(0), self.na_strani());
+        natpis(o, "Šta želite da igrate?", 24.0, 10.0, 26.0, CRV);
+        sredina(o, &format!("Uključeno: {} od {}", self.ukljuceno(), svi.len()), (310.0, 12.0, 170.0, 26.0), 19.0, LJUB);
+        for (i, (kljuc, ime, ikona)) in svi.iter().enumerate().skip(strana * na).take(na) {
+            let p @ (x, y, w, h) = self.ikona(i % na);
+            let da = !self.bez.contains(*kljuc);
+            if ikona.starts_with("UI_") {
+                o.push(Crtez::Boja([20, 92, 66], x, y, w, h));
+            }
+            o.push(Crtez::Slika(ikona.clone(), x, y, w, h, CELA));
+            if !da {
+                o.push(Crtez::Veo([176, 255, 234], 0.72, x, y, w, h));
+            }
+            if u(p, self.nad.0, self.nad.1) {
+                PUNA.okvir(o, [255, 200, 0], (x - 2.0, y - 2.0, w + 4.0, h + 4.0), 2.5);
+            }
+            o.push(Crtez::Slika(if da { "KLIK_G" } else { "KRSTIC" }.into(), x + w - 14.0, y - 7.0, 22.0, 22.0, CELA));
+            sredina(o, ime, (x - 11.0, y + h + 1.0, w + 22.0, 16.0), if self.krupno { 14.5 } else { 12.5 }, if da { LJUB } else { [140, 130, 150] });
+        }
+        sredina(o, &format!("{} / {}", strana + 1, svi.len().div_ceil(na)), (230.0, 316.0, 56.0, 27.0), 19.0, LJUB);
+    }
     fn meni(&self, o: &mut Vec<Crtez>) {
         natpis(o, "Igrači", 58.0, 14.0, 27.0, CRV);
-        sredina(o, "Zadataka po igraču", (296.0, 40.0, 196.0, 30.0), 22.0, CRV);
+        sredina(o, "Zadataka po igraču", (296.0, 36.0, 196.0, 30.0), 22.0, CRV);
         for (i, (ime, boja)) in self.igraci.iter().enumerate() {
             let y = 52.0 + 33.0 * i as f32;
             o.push(Crtez::Slika(format!("KLIK_{}", SLOVO[*boja as usize]), 22.0, y - 1.0, 29.0, 29.0, CELA));
@@ -1011,14 +1203,14 @@ impl Drustvo {
             }
         }
         let n = self.igraci.len() * self.duzina;
-        sredina(o, &format!("Ukupno: {}", mnozina(n as i32, "zadatak", "zadatka", "zadataka")), (296.0, 142.0, 196.0, 26.0), 20.0, LJUB);
+        sredina(o, &format!("Ukupno: {}", mnozina(n as i32, "zadatak", "zadatka", "zadataka")), (296.0, 126.0, 196.0, 24.0), 19.0, LJUB);
         let t = if self.igraci.len() == 1 {
             "Kad igraš sam, skupljaš klikere svih boja. Tri ista u nizu vrede 3 boda, četiri 5, a pet 7. Što pre rešiš zadatak, više ti klikera ostaje. Najbolji rezultati se pamte posebno za svaku dužinu igre."
         } else {
             "Iza svakog broja je pitanje ili mini igra. Dok razmišljaš, klikeri se tope! Ako pogrešiš, sledeći igrač može da pokuša za upola manje vremena. Osvojene klikere stavljaš na tablu: tri u nizu vrede 3 boda, četiri 5, a pet 7. Tuđi klikeri prekidaju niz. Pobeđuje ko skupi najviše bodova."
         };
         let kazna = if self.kazna && self.igraci.len() > 1 { " Uz kaznu za krađu: prvi koji pokuša tuđe pitanje i pogreši gubi 1 bod, sledeći 2 i tako do poslednjeg." } else { "" };
-        pasus_u(o, &format!("{t}{kazna}"), (26.0, 250.0, 440.0, 96.0), 19.0, LJUB);
+        pasus_u(o, &format!("{t}{kazna}"), (26.0, 253.0, 440.0, 93.0), 19.0, LJUB);
     }
     fn redosled(&self, o: &mut Vec<Crtez>, p: &Partija) {
         naslov(o, if p.sam() { "Spremi klikere!" } else { "Ovim redom igrate" }, (20.0, 20.0, 464.0, 40.0), 34.0);
@@ -1073,21 +1265,74 @@ impl Drustvo {
     fn najava(&self, o: &mut Vec<Crtez>, p: &Partija) {
         let (ime, cilj, pravila) = p.opis();
         prozorcic(o, (52.0, 24.0, 398.0, 284.0));
-        naslov(o, &ime, (64.0, 34.0, 374.0, 40.0), 32.0);
+        let ikona = match p.zad().vrsta {
+            Vrsta::Mini(i) => ime_ikone(i),
+            Vrsta::Pitanje(n) => format!("UI_SIRINIVO{n}"),
+            Vrsta::DaNe(_) => "UI_SIRINIVO3".into(),
+            Vrsta::Slozi => "UI_SIRINIVO2".into(),
+        };
+        if ikona.starts_with("UI_") {
+            o.push(Crtez::Boja([20, 92, 66], 72.0, 36.0, 76.0, 65.0));
+        }
+        o.push(Crtez::Slika(ikona, 72.0, 36.0, 76.0, 65.0, CELA));
+        naslov(o, &ime, (152.0, 34.0, 286.0, 40.0), 32.0);
         let k = p.boja_klikera();
         let v = 30.0;
         let sir = 34.0 * k.len() as f32;
         for (i, b) in k.iter().enumerate() {
-            o.push(Crtez::Slika(format!("KLIK_{}", SLOVO[*b as usize]), 251.0 - sir / 2.0 + 34.0 * i as f32 + 2.0, 80.0, v, v, CELA));
+            o.push(Crtez::Slika(format!("KLIK_{}", SLOVO[*b as usize]), 295.0 - sir / 2.0 + 34.0 * i as f32 + 2.0, 78.0, v, v, CELA));
         }
         sredina(o, &format!("Vredi {} i {}, vreme {}", bodova(p.bodova()), klikera(k.len()), sat(p.zad().vreme)), (64.0, 114.0, 374.0, 28.0), 22.0, LJUB);
         sredina(o, cilj, (64.0, 144.0, 374.0, 28.0), 21.0, CRV);
         pasus_u(o, pravila, (74.0, 178.0, 356.0, 124.0), 20.0, LJUB);
     }
+    fn ishod(&self, p: &Partija) -> String {
+        let Some(z) = &p.zadatak else { return String::new() };
+        if self.puna() && p.zad().resio.is_none() && p.u_ruci().is_none() {
+            return z.tacno_je().map_or("Niko nije rešio!".into(), |t| format!("Niko nije rešio! Tačno je: {t}"));
+        }
+        match p.zad().resio {
+            Some(i) if z.delovi().is_none() => format!("{} dobija {} i {}!", p.igraci[i].ime, bodova(p.bodova()), klikera(p.u_ruci().map_or(0, |r| r.1))),
+            Some(i) => format!("{}: niz je završen do kraja!", p.igraci[i].ime),
+            None if p.u_ruci().is_some() => "Niz je prekinut. Pogođeno se računa.".into(),
+            None => format!("Niko nije rešio, na tablu ide providan kliker.{}", if p.kazna { " Neuspela krađa je koštala bodove." } else { "" }),
+        }
+    }
+    /// Klikeri koji se tope u mehuru pored pitanja, i skala vremena na tabli "da ili ne", kao u kvizu.
+    fn uz_punu(&self, o: &mut Vec<Crtez>, p: &Partija) {
+        match p.zad().vrsta {
+            Vrsta::Pitanje(1 | 4) => {
+                let (boje, ima) = (p.boja_klikera(), p.klikera());
+                const M: [&[(f32, f32)]; 5] = [&[(0., 0.)], &[(-17., 0.), (17., 0.)], &[(0., -15.), (-17., 14.), (17., 14.)], &[(-16., -15.), (16., -15.), (-16., 15.), (16., 15.)], &[(-22., -16.), (22., -16.), (0., 0.), (-22., 16.), (22., 16.)]];
+                for (i, (dx, dy)) in M[p.u_igri().clamp(1, 5) - 1].iter().enumerate() {
+                    let r = if i >= ima { 7.0 } else if i + 1 == ima && p.faza == Faza::Zadatak { 11.0 + 17.0 * p.topljenje() } else { 28.0 };
+                    let b = if i < ima { SLOVO[boje[i % boje.len()] as usize] } else { "T" };
+                    o.push(Crtez::Slika(format!("KLIK_{b}"), 405.0 + dx - r / 2.0, 295.0 + dy - r / 2.0, r, r, CELA));
+                }
+            }
+            Vrsta::DaNe(_) => {
+                let w = if p.faza == Faza::Ishod { 0.0 } else { (p.ostalo / 60.0).clamp(0.0, 1.0) };
+                o.push(Crtez::Slika("UI_IMGSKALA".into(), 40.0, 337.0, 420.0 * w, 20.0, [0.0, 0.0, w, 1.0]));
+            }
+            _ => {}
+        }
+    }
     fn zadatak(&self, o: &mut Vec<Crtez>, p: &Partija) {
         let Some(z) = &p.zadatak else { return };
         let (ime, cilj, pravila) = p.opis();
         let m = self.mesto();
+        if self.puna() {
+            let pre = o.len();
+            z.scena(o, &m);
+            // dok se odlucuje, u traci ispod table nema unosa
+            if p.faza != Faza::Zadatak {
+                let traka: Vec<Crtez> = o.split_off(pre).into_iter().filter(|c| !matches!(c, Crtez::Tekst(_, _, y, ..) | Crtez::Boja(_, _, y, ..) | Crtez::Slika(_, _, y, ..) if *y > 390.0)).collect();
+                o.extend(traka);
+            }
+            self.uz_punu(o, p);
+            o.push(Crtez::Slika(format!("MP_OKVIR_{}", SLOVO[self.boja_okvira() as usize]), -10.0, -13.0, 548.0, 412.0, CELA));
+            return self.nudi(o, p);
+        }
         natpis(o, &ime, 20.0, 11.0, 24.0, CRV);
         if p.faza != Faza::Ishod {
             let t = format!("Vredi {}", bodova(p.bodova()));
@@ -1101,12 +1346,7 @@ impl Drustvo {
         }
         match p.faza {
             Faza::Ishod => {
-                let t = match p.zad().resio {
-                    Some(i) if z.delovi().is_none() => format!("{} dobija {} i {}!", p.igraci[i].ime, bodova(p.bodova()), klikera(p.u_ruci().map_or(0, |r| r.1))),
-                    Some(i) => format!("{}: niz je završen do kraja!", p.igraci[i].ime),
-                    None if p.u_ruci().is_some() => "Niz je prekinut. Pogođeno se računa.".into(),
-                    None => format!("Niko nije rešio, na tablu ide providan kliker.{}", if p.kazna { " Neuspela krađa je koštala bodove." } else { "" }),
-                };
+                let t = self.ishod(p);
                 pasus_u(o, &t, (22.0, if self.mala() { 280.0 } else { 322.0 }, 340.0, if self.mala() { 60.0 } else { 27.0 }), 21.0, if p.zad().resio.is_some() { CRV } else { LJUB });
             }
             _ if self.mala() => {
@@ -1120,6 +1360,10 @@ impl Drustvo {
                 sredina(o, cilj, (118.0, 322.0, if ima { 304.0 } else { 330.0 }, 26.0), if self.krupno { 20.0 } else { 17.5 }, LJUB)
             }
         }
+        self.nudi(o, p);
+    }
+    fn nudi(&self, o: &mut Vec<Crtez>, p: &Partija) {
+        let Some(z) = &p.zadatak else { return };
         if p.faza == Faza::Nudi && self.prekid.is_none() {
             let rizik = p.rizik();
             prozorcic(o, (92.0, if rizik > 0 { 66.0 } else { 88.0 }, 318.0, if rizik > 0 { 194.0 } else { 172.0 }));

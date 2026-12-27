@@ -309,6 +309,10 @@ impl Sah {
     }
 }
 impl Zadatak for Sah {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj figuru ili polje"), (K::Ok, "uzmi ili spusti")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         let Some(s) = self.polje(x, y).filter(|_| self.na_potezu()) else { return Ishod::Nista };
         if self.moja(s) {

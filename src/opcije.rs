@@ -2,7 +2,7 @@
 use crate::crt::VRSTA;
 use crate::igra::{Crtez, Nacin, Taster};
 use crate::boje::{Boje, FILTERI};
-use crate::ploca::{dugme, naslov, natpis, Mesto, CELA, CRV, LJUB};
+use crate::ploca::{self, dugme, naslov, natpis, Mesto, CELA, CRV, LJUB};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opcije {
@@ -21,7 +21,7 @@ pub struct Opcije {
     pub sistemska_tastatura: bool,
     /// tabla preko cele visine ekrana: za televizor i telefon, gde se gleda izdaleka ili iz ruke
     pub krupno: bool,
-    /// polozaj telefona: 0 kako ga drzis, 1 polozeno, 2 uspravno
+    /// polozaj telefona: 0 kako ga drzis, 1 polozeno, 2 uspravno, 3 kako je podeseno u telefonu
     pub polozaj: u8,
     pub vsync: bool,
     /// redni broj u `GRANICE`
@@ -38,6 +38,12 @@ pub struct Opcije {
     pub otkucaj: bool,
     pub broj_slika: bool,
     pub vibracija: bool,
+    /// traka koja kaze sta koje dugme na daljinskom ili dzojstiku radi
+    pub uputstva: bool,
+    /// nova pitanja cita glas napravljen na racunaru, iz verzije 1.1.0
+    pub ai_glas: bool,
+    /// ima li tih snimaka u ovoj instalaciji; ne upisuje se
+    pub ima_ai_glas: bool,
     /// igra se na telefonu; ne upisuje se
     pub telefon: bool,
     /// pocetne vrednosti su nov, krupan izgled umesto onog iz 2002; ne upisuje se
@@ -74,6 +80,9 @@ impl Default for Opcije {
             otkucaj: true,
             broj_slika: false,
             vibracija: true,
+            uputstva: true,
+            ai_glas: true,
+            ima_ai_glas: false,
             telefon: false,
             nov_izgled: false,
             tv_rezim: false,
@@ -88,7 +97,7 @@ impl Opcije {
     }
     /// Sve na pocetno, a ono sto zavisi od uredjaja ostaje.
     pub fn pocetne(&self) -> Opcije {
-        Opcije { tv_rezim: self.tv_rezim, telefon: self.telefon, ..Opcije::za(self.grafika_do, self.muzika_na_pocetku) }.sa_novim_izgledom(self.nov_izgled)
+        Opcije { ima_ai_glas: self.ima_ai_glas, tv_rezim: self.tv_rezim, telefon: self.telefon, ..Opcije::za(self.grafika_do, self.muzika_na_pocetku) }.sa_novim_izgledom(self.nov_izgled)
     }
     pub fn sa_novim_izgledom(mut self, da: bool) -> Opcije {
         self.nov_izgled = da;
@@ -135,6 +144,8 @@ const NAZIVI: [&str; 24] = [
 /// jos dva reda, u kartici Igra
 const VIBRACIJA: usize = 24;
 const BROJ_SLIKA: usize = 25;
+const UPUTSTVA: usize = 26;
+pub const AI_GLAS: usize = 27;
 pub const KARTICE: [&str; 4] = ["Slika", "Efekti", "Zvuk", "Igra"];
 const PRIKAZI: [&str; 3] = ["Original 4:3", "Razvučeno", "Široko"];
 const CRT: [&str; VRSTA as usize] = ["Isključeno", "Blago", "Trinitron", "Stari televizor", "Studijski monitor", "Loša antena", "VHS kaseta"];
@@ -176,18 +187,19 @@ fn korak(n: usize) -> f32 {
 /// Koji redovi postoje u kartici na ovom uredjaju.
 pub fn redovi(o: &Opcije, kartica: usize) -> Vec<usize> {
     let svi: &[usize] = match kartica {
-        0 => &[0, 11, 1, 12, 3, 13, 14, 15],
+        0 => &[12, 0, 11, 1, 3, 13, 14, 15],
         1 => &[2, 16, 17, 18, 19, 20, 21, 22],
-        2 => &[4, 5, 6, 23],
-        _ => &[7, 8, 9, 10, VIBRACIJA, BROJ_SLIKA],
+        2 => &[4, 5, 6, AI_GLAS, 23],
+        _ => &[7, 8, 9, 10, UPUTSTVA, VIBRACIJA, BROJ_SLIKA],
     };
     svi.iter()
         .copied()
         .filter(|r| match r {
-            1 => !o.telefon && !o.tv_rezim,
+            1 => !o.tv_rezim,
             11 => o.prikaz == Nacin::Siroko,
             12 => o.telefon && !o.tv_rezim,
             10 => o.tv_rezim || o.telefon,
+            &AI_GLAS => o.ima_ai_glas,
             _ => true,
         })
         .collect()
@@ -231,7 +243,7 @@ impl Opcije {
             "spice" => self.spice = da,
             "sistemska_tastatura" => self.sistemska_tastatura = da,
             "krupno" => self.krupno = da,
-            "polozaj" => broj(&mut self.polozaj, 2),
+            "polozaj" => broj(&mut self.polozaj, 3),
             "vsync" => self.vsync = da,
             "granica" => broj(&mut self.granica, GRANICE.len() - 1),
             "rub" => broj(&mut self.rub, 6),
@@ -245,6 +257,8 @@ impl Opcije {
             "otkucaj" => self.otkucaj = da,
             "broj_slika" => self.broj_slika = da,
             "vibracija" => self.vibracija = da,
+            "uputstva" => self.uputstva = da,
+            "ai_glas" => self.ai_glas = da,
             _ => {}
         }
     }
@@ -279,6 +293,8 @@ impl Opcije {
             ("otkucaj", b(self.otkucaj)),
             ("broj_slika", b(self.broj_slika)),
             ("vibracija", b(self.vibracija)),
+            ("uputstva", b(self.uputstva)),
+            ("ai_glas", b(self.ai_glas)),
         ]
         .iter()
         .map(|(k, v)| format!("{k} {v}\n"))
@@ -305,7 +321,7 @@ impl Opcije {
             9 => self.spice ^= true,
             10 if self.tv_rezim || self.telefon => self.sistemska_tastatura ^= true,
             11 => self.krupno ^= true,
-            12 if self.telefon => krug(&mut self.polozaj, 3),
+            12 if self.telefon => krug(&mut self.polozaj, 4),
             13 => self.vsync ^= true,
             14 => krug(&mut self.granica, GRANICE.len()),
             15 => krug(&mut self.rub, 7),
@@ -315,7 +331,9 @@ impl Opcije {
             22 => self.cestice ^= true,
             23 => self.otkucaj ^= true,
             VIBRACIJA => self.vibracija ^= true,
+            UPUTSTVA => self.uputstva ^= true,
             BROJ_SLIKA => self.broj_slika ^= true,
+            AI_GLAS => self.ai_glas ^= true,
             _ => return Promena::Nista,
         }
         Promena::Red(red)
@@ -436,6 +454,8 @@ impl Tabla {
             let y = Y0 + k * i as f32;
             let ime = match r {
                 VIBRACIJA => "Vibracija džojstika",
+                UPUTSTVA => if o.tv_rezim { "Uputstva za daljinski" } else { "Uputstva za džojstik" },
+                AI_GLAS => "AI glas za nova pitanja",
                 BROJ_SLIKA => "Prikaži broj slika u sekundi",
                 r => NAZIVI[r],
             };
@@ -453,7 +473,7 @@ impl Tabla {
                 9 => da(o.spice),
                 10 => if o.sistemska_tastatura { "Android" } else { "Ugrađena u igru" },
                 11 => if o.krupno { "Krupno" } else { "Obično" },
-                12 => ["Automatski", "Položeno", "Uspravno"][o.polozaj as usize],
+                12 => ["Automatski", "Položeno", "Uspravno", "Kao telefon"][o.polozaj as usize],
                 13 => da(o.vsync),
                 14 => if o.granica == 0 { "Bez granice" } else { &granica },
                 15 => if o.rub == 0 { "Ne" } else { &rub },
@@ -463,7 +483,9 @@ impl Tabla {
                 22 => da(o.cestice),
                 23 => da(o.otkucaj),
                 VIBRACIJA => da(o.vibracija),
+                UPUTSTVA => da(o.uputstva),
                 BROJ_SLIKA => da(o.broj_slika),
+                AI_GLAS => da(o.ai_glas),
                 _ => {
                     let j = o.na_klizacu(r) as f32 / 10.0;
                     // klizac: uze i kliker na njemu
@@ -476,6 +498,9 @@ impl Tabla {
             let boja = if self.red == Some(i) { "ZUT" } else if t == "Ne" || t == "Isključeno" { "SIV" } else { "ZEL" };
             dugme(&mut l, (VX, y, VW, vh), t, boja);
         }
+        let uredjaj = if o.tv_rezim { "televizor" } else if o.telefon { "telefon" } else { "računar" };
+        ploca::sredina(&mut l, concat!("verzija ", env!("CARGO_PKG_VERSION")), (220.0, 316.0, 156.0, 17.0), 14.0, LJUB);
+        ploca::sredina(&mut l, uredjaj, (220.0, 331.0, 156.0, 17.0), 14.0, LJUB);
         dugme(&mut l, POCETNA, "Vrati početno", if self.red == Some(n) { "ZUT" } else { "SIV" });
         dugme(&mut l, ZATVORI, "Zatvori", if self.red == Some(n + 1) { "ZUT" } else { "PLA" });
         for mut c in l {
@@ -513,6 +538,7 @@ mod testovi {
             otkucaj: false,
             broj_slika: true,
             vibracija: false,
+            uputstva: false,
             ..Opcije::default()
         };
         let mut n = Opcije::default();
@@ -548,7 +574,7 @@ mod testovi {
             let mut o = Opcije { tv_rezim: tv, telefon, prikaz: Nacin::Siroko, ..Opcije::default() };
             for k in 0..KARTICE.len() {
                 let n = redovi(&o, k).len();
-                assert!((3..=8).contains(&n), "{k}: {n}");
+                assert!((3..=8).contains(&n) && (k != 0 || !telefon || tv || redovi(&o, 0)[0] == 12), "{k}: {n}");
                 for r in redovi(&o, k) {
                     let pre = o.clone();
                     assert_eq!(o.pomeri(r, -1), Promena::Red(r), "red {r}");

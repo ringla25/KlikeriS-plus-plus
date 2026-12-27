@@ -115,6 +115,54 @@ pub struct Crt {
     /// sjaj linije po udaljenosti od njene sredine i svetlini
     zrak: Vec<f32>,
 }
+/// Isti televizor za slabije uredjaje: umesto racuna za svaku tacku kartica pomnozi snimak ovom slikom.
+pub struct Maska2 {
+    /// neprovidna slika kojom se mnozi, velicine prikaza
+    pub px: Vec<u8>,
+    /// koliko snimak treba posvetliti da ne potamni
+    pub svetlo: f32,
+    pub zasicenje: f32,
+    /// jacina suma i druge, pomerene slike
+    pub sum: f32,
+    pub duh: f32,
+}
+/// Koliko snimak treba posvetliti i zasititi uz masku ove vrste.
+pub fn dodatak(vrsta: u8) -> (f32, f32) {
+    let o = osobine(vrsta);
+    if vrsta == 0 { (1.0, 1.0) } else { (1.0 + 0.30 * o.linije + 0.34 * o.jacina_maske, o.zasicenje) }
+}
+pub fn maska(vrsta: u8, w: usize, h: usize, visina_ekrana: usize) -> Maska2 {
+    let o = osobine(vrsta);
+    let zrno = ((visina_ekrana as f32 / 1080.0).round() as usize).max(1);
+    let korak = (h as f32 / 240.0).max(3.0 * zrno as f32);
+    let korak = h as f32 / (h as f32 / korak).round().max(1.0);
+    let nizak = 1.0 - o.jacina_maske;
+    let mut px = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        let faza = (y as f32 + 0.5) / korak;
+        let d = (faza - faza.floor() - 0.5).abs() * 2.0;
+        let linija = 1.0 - o.linije * (1.0 - (-(d / 0.72).powi(2) * 1.6).exp());
+        let ny = (y as f32 + 0.5) / h as f32 * 2.0 - 1.0;
+        for x in 0..w {
+            let nx = (x as f32 + 0.5) / w as f32 * 2.0 - 1.0;
+            let (kx, ky) = (nx * (1.0 + o.krivina * ny * ny), ny * (1.0 + o.krivina * 1.25 * nx * nx));
+            let r = (kx * kx).powi(8) + (ky * ky).powi(8);
+            let unutra = if vrsta == 0 { 1.0 } else { ((1.0 - r) * 14.0).clamp(0.0, 1.0) };
+            let tama = unutra * (1.0 - o.vinjeta * 0.5 * (kx * kx + ky * ky) * (0.35 + 0.65 * (kx * kx).max(ky * ky)));
+            let (mx, my) = (x / zrno, y / zrno);
+            let boja = if o.maska == Maska::Tacke { (mx + (my / 2 % 2)) % 3 } else { mx % 3 };
+            let zazor = o.maska == Maska::Prorezi && (my + if mx % 6 >= 3 { 3 } else { 0 }) % 6 == 5;
+            for c in 0..3 {
+                let m = if o.maska == Maska::Nema || c == boja { 1.0 } else { nizak } * if zazor { 1.0 - 0.7 * o.jacina_maske } else { 1.0 };
+                px.push(((m * linija * tama).max(0.0).powf(1.0 / 2.2) * 255.0 + 0.5) as u8);
+            }
+            px.push(255);
+        }
+    }
+    let (svetlo, zasicenje) = dodatak(vrsta);
+    Maska2 { px, svetlo, zasicenje, sum: o.sum, duh: o.duh }
+}
+
 const FAZA: usize = 64;
 const SVETLINA: usize = 128;
 const ODSJAJ: (usize, usize) = (40, 30);
@@ -403,6 +451,25 @@ mod testovi {
                 assert!((zbir(0) - zbir(2)).abs() < 6.0, "vrsta {v} boji sivu: {} {}", zbir(0), zbir(2));
             }
         }
+    }
+    #[test]
+    fn brza_maska_ne_potamni_sliku_i_ne_boji_je() {
+        for v in 1..VRSTA {
+            let m = maska(v, 600, 480, 1080);
+            // sredina slike, bez zatamnjenih ivica; srednja siva
+            let (mut z, mut n) = ([0f32; 3], 0.0);
+            for y in 120..360 {
+                for x in 150..450 {
+                    (0..3).for_each(|c| z[c] += m.px[(y * 600 + x) * 4 + c] as f32 / 255.0);
+                    n += 1.0;
+                }
+            }
+            let z = z.map(|q| q / n * m.svetlo);
+            assert!(z.iter().all(|q| (0.86..1.12).contains(q)), "vrsta {v}: {z:?}");
+            assert!((z[0] - z[2]).abs() < 0.03, "vrsta {v}: {z:?}");
+            assert_eq!(m.px[..4], [0, 0, 0, 255], "ugao cevi je taman");
+        }
+        assert!(maska(0, 9, 7, 1080).px.iter().all(|p| *p == 255));
     }
     #[test]
     fn sve_velicine_rade() {

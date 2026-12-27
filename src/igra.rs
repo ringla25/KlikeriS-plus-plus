@@ -6,6 +6,7 @@ use crate::liste::{sredi_ime, Upis};
 use crate::ploca;
 use crate::zadatak::Ishod;
 use crate::opcije::{self, Opcije, Promena};
+use crate::ponuda;
 use crate::pravila::*;
 use std::collections::{HashMap, HashSet};
 
@@ -27,6 +28,8 @@ pub struct Katalog {
     pub mozaika: usize,
     /// prirodne velicine slika sa odgovorima (trecina sacuvane)
     pub mere: HashMap<String, (f32, f32)>,
+    /// snimci koje cita AI glas i njihova trajanja; u `zvuk` su samo dok je ukljucen
+    pub ai_glas: HashMap<String, f64>,
 }
 
 impl Katalog {
@@ -44,6 +47,7 @@ impl Katalog {
                 }
             }
         }
+        k.ai_glas = iz.ai_glas().into_iter().filter_map(|i| Some((i.clone(), *k.zvuk.get(&i)?))).collect();
         klipovi.sort_by_key(|x| (x.0, x.1));
         klipovi.iter().for_each(|x| k.anim.entry(x.0).or_default().push(x.2));
         for ime in iz.spisak() {
@@ -79,6 +83,9 @@ pub enum Dogadjaj {
     /// voditelj ili uvodna spica: slika i zvuk istog imena
     Snimak(String),
     StaniSnimak,
+    /// voditelj u igri vise igraca: slika kao Snimak, a glas ide i dok kviz stoji
+    Lice(String),
+    StaniLice,
     Sacuvaj,
     /// promenjena neka lista najboljih
     Liste,
@@ -357,6 +364,8 @@ pub struct Igra {
     pub daljinski: bool,
     /// kursor na tastaturi na ekranu (red 0..4, indeks dirke u redu)
     tast_kursor: (usize, usize),
+    /// mini igra cija su pravila procitana
+    citana: Option<usize>,
     /// brzi TV meni otvoren tasterom Nazad ili Meni
     tv_meni: Option<usize>,
     /// ekran je bar dva puta siri nego visi
@@ -475,6 +484,8 @@ const BODOVI: [(f32, f32); 10] = [(28., 179.), (48., 250.), (99., 206.), (129., 
 const IKONA_K: f32 = 1.02;
 const SIROKE_IKONE: [f32; 5] = [469., 592., 715., 838., 961.];
 const BB_POENI: [i32; 10] = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55];
+/// Koliko se slika umanji kad je dole traka sa uputstvima za daljinski.
+const UZ_TRAKU: f32 = 0.945;
 /// Za koliko je na telefonu (20:9) tabla pomerena udesno.
 const DUGO_X: f32 = 650.0 / 3.0;
 const CELA: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
@@ -482,11 +493,12 @@ const CELA: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 impl Igra {
     pub fn nova(kat: Katalog, pitanja: Vec<Pitanje>, ist: Istorija, danas: i64, seme: u64) -> Self {
         let vidjena = (0..pitanja.len()).filter(|i| ist.bila.contains(&(pitanja[*i].nivo, pitanja[*i].kategorija, pitanja[*i].broj))).collect();
-        let (mini, op) = (kat.mini.clone(), Opcije::za(kat.grafika, if kat.remake { 0 } else { 4 }));
+        let (mini, op) = (kat.mini.clone(), Opcije { ima_ai_glas: !kat.ai_glas.is_empty(), ..Opcije::za(kat.grafika, if kat.remake { 0 } else { 4 }) });
         Igra {
             dodir: false,
             daljinski: false,
             tast_kursor: (1, 0),
+            citana: None,
             tv_meni: None,
             izduzeno: false,
             dzojstik: false,
@@ -589,6 +601,73 @@ impl Igra {
         if da && self.panel == Panel::Izbor && self.dozvoljen_izbor && self.nad.is_none() {
             self.nad = (0..9).find(|i| self.mesta[*i].ishod.is_none());
         }
+    }
+    /// Dole je traka sa uputstvima, a sve ostalo je malo umanjeno iznad nje.
+    fn sa_trakom(&self) -> bool {
+        (self.op.tv_rezim || self.dzojstik) && self.op.uputstva && self.uvod == 0 && self.uspravno == 0.0
+    }
+    /// Tacka platna -> tacka igre kad je slika umanjena zbog trake, i obrnuto.
+    pub fn iz_trake(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        if self.sa_trakom() { ((x - self.platno().0 * (1.0 - UZ_TRAKU) / 2.0) / UZ_TRAKU, y / UZ_TRAKU) } else { (x, y) }
+    }
+    pub fn u_traku(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        if self.sa_trakom() { (x * UZ_TRAKU + self.platno().0 * (1.0 - UZ_TRAKU) / 2.0, y * UZ_TRAKU) } else { (x, y) }
+    }
+    /// Sta koje dugme na daljinskom radi bas sada; ide istim redom kao `taster`.
+    pub fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        if self.uvod > 0 {
+            return vec![(K::Ok, "preskoči uvod")];
+        }
+        if self.podesava {
+            return if self.podesi.red.is_none() { vec![(K::LevoDesno, "druga kartica"), (K::Dole, "na podešavanja"), (K::Nazad, "zatvori")] } else { vec![(K::GoreDole, "biraj red"), (K::LevoDesno, "promeni"), (K::Nazad, "zatvori")] };
+        }
+        if self.tv_meni.is_some() {
+            return vec![(K::GoreDole, "biraj"), (K::Ok, "potvrdi"), (K::Nazad, "nastavi igru")];
+        }
+        if self.trazi_sistemski_unos() {
+            return vec![(K::Ok, "otvori tastaturu, pa potvrdi odgovor"), (K::Nazad, "sakrij tastaturu")];
+        }
+        if self.trazi_tekst() {
+            let ime = self.ime_sad().is_some();
+            return vec![(K::Strelice, "biraj slovo"), (K::Ok, "ukucaj ga"), (K::Nista, if ime { "Na kraju izaberi „Potvrdi“" } else { "Kad napišeš odgovor, izaberi „Potvrdi“" }), (K::Nazad, if ime { "odustani" } else { "meni" })];
+        }
+        if self.drustvo_otvoreno {
+            return self.drustvo.komande();
+        }
+        if self.mini_otvoren {
+            return self.mini.komande();
+        }
+        if self.pauza {
+            return vec![(K::Ok, "nastavi igru"), (K::Meni, "meni")];
+        }
+        if self.lista.is_some() || self.prozor.is_some() {
+            return vec![(K::Ok, "zatvori")];
+        }
+        let mut v = match self.panel {
+            _ if self.moze_da_preskoci() => vec![(K::Ok, "preskoči priču")],
+            Panel::Izbor if self.dozvoljen_izbor => vec![(K::Strelice, "biraj polje"), (K::Ok, "otvori pitanje")],
+            Panel::Tabla if self.stavlja() => vec![(K::Strelice, "pomeraj kliker"), (K::Ok, "spusti ga")],
+            Panel::Slagalica if self.slag_otkljucana => vec![(K::Strelice, "guraj pločicu na prazno mesto")],
+            Panel::BumBam if self.sat_radi => vec![(K::Levo, "DA, tačno je"), (K::Desno, "NE, nije tačno")],
+            Panel::Pitanje if self.unos_ukljucen => vec![(K::GoreDole, "biraj odgovor"), (K::Ok, "potvrdi")],
+            _ => vec![(K::Nista, "Slušaj voditelja")],
+        };
+        v.push((K::Nazad, "meni: društvo, mini igre, podešavanja"));
+        v
+    }
+    fn crtaj_traku(&self, o: &mut Vec<Crtez>) {
+        let (w, h) = self.platno();
+        // podloga ostaje preko celog ekrana, a ako je u njoj nacrtan i okvir, umanjuje se i ona
+        let od = if self.raspored().slozen() { 1 } else { 0 };
+        Self::skaliraj(&mut o[od..], (UZ_TRAKU, w * (1.0 - UZ_TRAKU) / 2.0, 0.0));
+        if od == 0 {
+            o.insert(0, Crtez::Boja([22, 92, 66], 0.0, 0.0, w, h));
+        }
+        let y = h * UZ_TRAKU;
+        o.push(Crtez::Boja([44, 10, 84], 0.0, y, w, h - y));
+        o.push(Crtez::Boja([255, 206, 40], 0.0, y, w, 1.5));
+        crate::komande::traka(o, &self.komande(), self.dzojstik, (12.0, y + 2.5, w - 24.0, h - y - 4.0));
     }
     pub fn dzojstik(&self) -> bool {
         self.dzojstik
@@ -979,7 +1058,7 @@ impl Igra {
                 self.skoro = true;
                 self.slag_otkljucana = false;
                 self.slika = self.r.br(self.kat.mozaika.max(1)) + 1;
-                self.slag = Slagalica::nova(self.r.br(5));
+                self.slag = Slagalica::slucajna(&mut self.r);
                 self.otkriveno = 0;
                 self.ukljuci(T::Plocice, 0.495);
             }
@@ -1664,8 +1743,19 @@ impl Igra {
         } else if self.mini_otvoren {
             self.mini.trazi_tekst()
         } else {
-            !self.pauza && (self.pita_za_ime() || self.lista.is_none() && self.prozor.is_none() && self.unos_ukljucen)
+            !self.pauza && (self.pita_za_ime() || self.lista.is_none() && self.prozor.is_none() && self.unos_ukljucen && self.ponudjeni().is_none())
         }
+    }
+    /// Odgovori medju kojima se bira, dok je takvo pitanje na tabli.
+    pub fn ponudjeni(&self) -> Option<[&'static str; 4]> {
+        if self.panel == Panel::Pitanje { ponuda::za(self.pitanje()) } else { None }
+    }
+    fn odgovor_na(&self, x: f32, y: f32) -> Option<usize> {
+        if !self.unos_ukljucen || self.zamrznuto() || self.prozor.is_some() || self.lista.is_some() || self.ponudjeni().is_none() {
+            return None;
+        }
+        let (a, b) = self.u_delu(Deo::Glavni, x, y);
+        ponuda::na(a - PX, b - PY)
     }
     /// Igra ceka unos preko nase ugradjene ekran-tastature (dodir ili TV daljinski bez sistemske tastature).
     pub fn trazi_tekst(&self) -> bool {
@@ -1691,14 +1781,15 @@ impl Igra {
             return None;
         }
         let (x, y, w, h) = if self.drustvo_otvoreno {
-            (PX + 58.0, PY + 180.0, 400.0, 120.0)
+            (PX + 98.0, PY + 400.0, 280.0, 40.0)
         } else if self.mini_otvoren || self.pita_za_ime() {
             (PX + 110.0, PY + 140.0, 300.0, 90.0)
         } else {
             (280.0, 540.0, 440.0, 44.0)
         };
         let (k, a, b) = self.deo(Deo::Glavni);
-        Some((x * k + a, y * k + b, w * k, h * k))
+        let (x, y) = self.u_traku((x * k + a, y * k + b));
+        Some((x, y, w * k, h * k))
     }
     /// Dirke zauzimaju mesto televizora: levo od table, da se pitanje sve vreme vidi.
     fn mesto_tastature(&self) -> ploca::Polje {
@@ -1886,6 +1977,7 @@ impl Igra {
         self.dugme = None;
         if da {
             self.drustvo.dan = self.mini.dan;
+            (self.drustvo.mini, self.drustvo.ima_lice) = (self.kat.mini.clone(), !self.kat.anim.is_empty());
             self.drustvo.otvori(&self.mini.liste);
         }
         self.javi(Dogadjaj::Pauza(da));
@@ -1893,6 +1985,9 @@ impl Igra {
     fn iz_drustva(&mut self) {
         let mut j = std::mem::take(&mut self.drustvo.javlja);
         j.retain(|d| !matches!(d, Dogadjaj::Najava(i) if !self.ima_uzvik(i)));
+        if j.iter().any(|d| matches!(d, Dogadjaj::Lice(_))) {
+            self.snimak_od = self.t;
+        }
         self.dogadjaji.append(&mut j);
         if std::mem::take(&mut self.drustvo.zatvori) {
             self.drustvo_prozor(false);
@@ -1904,8 +1999,18 @@ impl Igra {
             Promena::Kartica => return self.efekat(11),
             Promena::Zatvori => return self.podesavanja(false),
             // klizac glasa pusta kratak uzvik da se cuje nova jacina
+            Promena::Red(crate::opcije::AI_GLAS) => {
+                self.primeni_glas();
+                self.efekat(11);
+            }
+            // nov izgled slike najavljuje i glas
+            Promena::Red(0) if self.kat.zvuk.contains_key("E_1") => self.najava(["E_1", "E_2", "E_3"][self.op.prikaz as usize]),
+            Promena::Sve => {
+                self.primeni_glas();
+                self.efekat(11);
+            }
             Promena::Red(4) => self.uzvik("DA", 1),
-            Promena::Red(_) | Promena::Sve => self.efekat(11),
+            Promena::Red(_) => self.efekat(11),
         }
         self.javi(Dogadjaj::Podesavanja);
     }
@@ -1979,11 +2084,18 @@ impl Igra {
         self.drustvo_prozor(false);
         self.mini_otvoren = da;
         self.mini.u_meni();
+        self.citana = None;
         self.prozor = None;
         self.iskljuci(T::Najava);
         self.javi(Dogadjaj::Pauza(self.zamrznuto()));
         // pravila mini igara stoje na tabli, pa ih niko ne cita
         self.stani_najavu();
+    }
+    /// AI glas se ukljucuje i iskljucuje bez ponovnog pokretanja; sto nema snimka, ide bez glasa.
+    pub fn primeni_glas(&mut self) {
+        for (ime, traje) in &self.kat.ai_glas {
+            if self.op.ai_glas { _ = self.kat.zvuk.insert(ime.clone(), *traje) } else { _ = self.kat.zvuk.remove(ime) }
+        }
     }
     /// Uputstvo koje se cuje samo kao glas u pozadini, bez snimka voditelja.
     fn najava(&mut self, ime: &str) {
@@ -2009,6 +2121,14 @@ impl Igra {
     }
     /// Zvuk je onaj iz igre "Imas li kefalo"; gde ga tamo nema, ostaje tisina.
     fn ishod_mini(&mut self, i: Ishod) {
+        // pravila igre se i cuju, ako za nju ima snimka
+        if self.mini.igra != self.citana {
+            self.citana = self.mini.igra;
+            self.stani_najavu();
+            if let Some(ime) = self.citana.and_then(|n| crate::mini::OZNAKA.get(n)).map(|o| format!("M_{o:02}")).filter(|i| self.kat.zvuk.contains_key(i)) {
+                self.najava(&ime);
+            }
+        }
         match i {
             Ishod::Zatvori => return self.mini_prozor(false),
             Ishod::Sacuvaj => self.javi(Dogadjaj::Liste),
@@ -2099,7 +2219,7 @@ impl Igra {
             let (a, b) = self.u_delu(Deo::Glavni, x, y);
             return ploca::u(DESNO, a - PX, b - PY) || self.pita_za_ime() && ploca::u(LEVO, a - PX, b - PY);
         }
-        if self.na_satu(x, y) || self.na_pitanju(x, y) && self.kat.zvuk.contains_key(&format!("N{}_P{}", self.nivo, self.oznaka())) {
+        if self.odgovor_na(x, y).is_some() || self.na_satu(x, y) || self.na_pitanju(x, y) && self.kat.zvuk.contains_key(&format!("N{}_P{}", self.nivo, self.oznaka())) {
             return true;
         }
         if self.prozor.is_some() || self.dugme_na(x, y).is_some() || self.izbor_na(x, y).is_some() {
@@ -2237,6 +2357,10 @@ impl Igra {
         }
         if self.na_satu(x, y) {
             return self.pauziraj(true);
+        }
+        if let Some(i) = self.odgovor_na(x, y) {
+            self.unos = ponuda::slovo(i);
+            return self.potvrdi();
         }
         if self.na_pitanju(x, y) {
             return self.ponovi_pitanje();
@@ -2539,6 +2663,10 @@ impl Igra {
             _ => None,
         };
         if self.unos_ukljucen {
+            if let Some(i) = ponuda::taster(&self.unos, k).filter(|_| self.ponudjeni().is_some()) {
+                self.unos = ponuda::slovo(i);
+                return self.efekat(0);
+            }
             match k {
                 Taster::Potvrda => self.potvrdi(),
                 Taster::Brisi => {
@@ -2636,11 +2764,21 @@ impl Igra {
     }
     /// Sve sto se vidi, od dna ka vrhu, u koordinatama platna (`Nacin::platno`).
     pub fn scena(&self) -> Vec<Crtez> {
+        let mut o = self.scena_igre();
+        if self.sa_trakom() {
+            self.crtaj_traku(&mut o);
+        }
+        o
+    }
+    fn scena_igre(&self) -> Vec<Crtez> {
         let (sirina, visina) = self.platno();
         if self.uvod > 0 {
             let mut v = vec![Crtez::Boja([0, 0, 0], 0., 0., sirina, visina), Crtez::Snimak((sirina - 800.) / 2., 0., 800., 600.)];
             if self.op.crt > 0 {
                 v.push(Crtez::Staklo((sirina - 800.) / 2., 0., 800., 600., self.op.crt));
+            }
+            if (self.op.tv_rezim || self.dzojstik) && self.op.uputstva && self.t - self.snimak_od < 6.0 {
+                crate::komande::traka(&mut v, &self.komande(), self.dzojstik, (0.0, visina - 48.0, sirina, 30.0));
             }
             return v;
         }
@@ -2733,6 +2871,9 @@ impl Igra {
             ploca::sredina(&mut v, "Klikni na sat za pauzu", (491., 544., 186., 40.), 22., ploca::LJUB);
         } else if self.dugme == Some(Dugme::Drustvo) {
             ploca::sredina(&mut v, "Igraj u društvu (1–5 igrača)", (491., 544., 186., 40.), 22., ploca::LJUB);
+        } else if self.kom_sada() == 15 && self.ponudjeni().is_some() {
+            // u originalu ovde pise "Upisi a, b, c ili d", a sada se bira
+            ploca::sredina(&mut v, "Izaberi odgovor", (491., 544., 186., 40.), 22., ploca::LJUB);
         } else if self.kom_sada() > 0 {
             // u sirokom prikazu bi natpis presao preko okvira, pa je malo uzi
             let k = if siroko { 0.93 } else { 1.0 };
@@ -2768,13 +2909,16 @@ impl Igra {
         } else {
             v.push(Crtez::Boja([255, 212, 254], 290., 550., 175., 22.));
         }
-        let kursor = if self.unos_ukljucen && self.t % 1.0 < 0.55 { "|" } else { "" };
+        // uz ponudjene odgovore u polju pise ceo izabrani, a ne samo slovo
+        let izbor = self.ponudjeni().zip(ponuda::izabran(&self.unos)).map(|(t, i)| t[i].chars().take(18).collect::<String>());
+        let unos = izbor.as_ref().unwrap_or(&self.unos);
+        let kursor = if self.unos_ukljucen && self.ponudjeni().is_none() && self.t % 1.0 < 0.55 { "|" } else { "" };
         let boja = if self.unos_ukljucen { [0, 0, 0] } else { [110, 100, 110] };
         if slozen {
-            let v0 = 24.0f32.min(24.0 * 190.0 / ploca::sirina(&self.unos, 24.0).max(1.0));
-            ploca::natpis(&mut v, &format!("{}{kursor}", self.unos), 287., 563. - v0 * 0.62, v0, boja);
+            let v0 = 24.0f32.min(24.0 * 190.0 / ploca::sirina(unos, 24.0).max(1.0));
+            ploca::natpis(&mut v, &format!("{unos}{kursor}"), 287., 563. - v0 * 0.62, v0, boja);
         } else {
-            v.push(Crtez::Tekst(format!("{}{kursor}", self.unos), 290., 548., 17., boja, Pismo::Obicno, 0.));
+            v.push(Crtez::Tekst(format!("{unos}{kursor}"), 290., 548., 17., boja, Pismo::Obicno, 0.));
         }
         self.crtaj_panel(&mut v);
         self.veo(&mut v);
@@ -2901,15 +3045,42 @@ impl Igra {
             v.push(Crtez::Veo([255, 255, 255], 0.6 * (1.0 - p), PX, PY, 518., 390.));
         }
     }
+    /// Voditelj na malom televizoru, isecenom iz originalne pozadine.
+    fn televizor(&self, o: &mut Vec<Crtez>, (x, y, k): (f32, f32, f32)) {
+        let r = 52.0 / 3.0 * k;
+        o.push(Crtez::Slika("KR_VODS".into(), x - r, y - r, 195.0 * k + 2.0 * r, 172.0 * k + 2.0 * r, CELA));
+        o.push(Crtez::Slika("KR_VOD".into(), x, y, 195.0 * k, 172.0 * k, CELA));
+        o.push(Crtez::Snimak(x + 18.0 * k, y + 18.0 * k, 160.0 * k, 128.0 * k));
+        if self.op.crt > 0 {
+            o.push(Crtez::Staklo(x + 18.0 * k, y + 18.0 * k, 160.0 * k, 128.0 * k, self.op.crt));
+        }
+    }
     fn scena_drustva(&self, siroko: bool) -> Vec<Crtez> {
         let slozen = self.raspored().slozen();
         let mut o = if slozen {
             let mut o = self.podloga();
             let (naslov, mesta, sat) = self.mesta_drustva();
+            // televizor stoji ispod naslova ili uz sat, gde ima mesta
+            let l = self.levi_stubac();
+            let (sat, tv) = match self.raspored() {
+                _ if !self.drustvo.ima_lice || self.trazi_tekst() => (sat, None),
+                Raspored::KrupnoDugo => (sat, Some(((l - 190.0) / 2.0 - 72.0, 68.0, 0.74))),
+                Raspored::Krupno => ((l * 0.52, 422.0, l * 0.46, 160.0), Some((6.0, 440.0, 0.74))),
+                Raspored::Uspravno => {
+                    // ispod dugmadi, tamo gde se inace otvara tastatura
+                    let (_, y, w, h) = self.uspravno_dole();
+                    let k = (h / 190.0).min(2.6);
+                    (sat, (k > 0.8).then_some((6.0 + (w - 195.0 * k) / 2.0, y + (h - 172.0 * k) / 2.0, k)))
+                }
+                _ => (sat, None),
+            };
             self.drustvo.semafori(&mut o, naslov, mesta, sat);
+            tv.into_iter().for_each(|m| self.televizor(&mut o, m));
             o
         } else {
-            self.drustvo.levo(siroko, self.dugo())
+            let mut o = self.drustvo.levo(siroko, self.dugo());
+            self.drustvo.mesto_tv(siroko, self.dugo()).into_iter().for_each(|m| self.televizor(&mut o, m));
+            o
         };
         let mut v = vec![];
         if slozen {
@@ -2949,6 +3120,8 @@ impl Igra {
             Some(Dugme::Mini) => 23,
             Some(Dugme::Podesi) => 24,
             _ if self.podesava => 25,
+            // natpisi u slici govore o misu
+            _ if self.mini_otvoren && self.daljinski => 0,
             _ if self.mini_otvoren => if self.mini.igra.is_none() { 27 } else if self.mini.reseno() { 29 } else { 28 },
             _ if self.prozor.is_some() => 22,
             Some(Dugme::Ponovo) => 10,
@@ -3008,6 +3181,12 @@ impl Igra {
                     s(format!("N{n}_S{oz}"), 55., 43., 267., 213.);
                     s(format!("N{n}_P{oz}"), 60., 274., 260., 60.);
                     s(format!("OKRUZ_{ab}{}", ime_paketa(&self.mesta[self.izabrano].polje.paket)), 365., 263., 78., 64.);
+                }
+                if let Some(t) = self.ponudjeni().filter(|_| self.sve_vidljivo || self.resenje) {
+                    let tacan = if self.resenje { ponuda::izabran(&self.pitanje().slovo) } else { None };
+                    let z = ponuda::Izgled { izbor: ponuda::izabran(&self.unos), nad: self.odgovor_na(self.mis_bio.0, self.mis_bio.1), tacan, radi: self.unos_ukljucen, bili: [false; 4] };
+                    ponuda::crtaj(o, &ploca::Mesto { x: PX, y: PY, k: 1.0, suf: "" }, &t, &z);
+                    return;
                 }
                 // velicina -1: prirodna velicina slike (trecina sacuvane)
                 if self.resenje {

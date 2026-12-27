@@ -104,7 +104,7 @@ fn slozi(sablon: &Path, podaci: &Path, novo: &Path, k: &Kljuc, napredak: &(impl 
     let lose = || std::io::Error::other("oštećen je sablon.apk");
     let mut spisak = vec![];
     // poslednja cetiri postoje samo kod onoga ko je sam napravio poboljsane slike i zvuk
-    for d in ["nova", "disk", "img", "img_ai", "anim", "zvuk"].into_iter().filter(|d| podaci.join(d).is_dir()) {
+    for d in ["nova", "glas", "disk", "img", "img_ai", "anim", "zvuk"].into_iter().filter(|d| podaci.join(d).is_dir()) {
         svi_fajlovi(&podaci.join(d), d, &mut spisak)?;
     }
     for f in ["izdanje.txt", "pitanja.txt"].into_iter().filter(|f| podaci.join(f).exists()) {

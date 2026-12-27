@@ -27,10 +27,12 @@ pub struct Parovi {
     potezi: u32,
     zvuk: u8,
 }
+/// Koliko raznih slika ima; svaka igra ih izvuce dvanaest.
+const SPIL: usize = 30;
 impl Parovi {
     pub fn nova(seme: u64, zadatak: bool) -> Self {
         let mut r = Slucaj::new(seme);
-        let mut sl: Vec<usize> = (0..12).collect();
+        let mut sl: Vec<usize> = (0..SPIL).collect();
         r.promesaj(&mut sl);
         let n = if zadatak { 6 } else { 12 };
         let mut k: Vec<usize> = (0..2 * n).map(|i| sl[i / 2]).collect();
@@ -51,6 +53,10 @@ impl Parovi {
     }
 }
 impl Zadatak for Parovi {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj kartu"), (K::Ok, "otvori kartu")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         let Some(i) = self.nadji(x, y) else { return Ishod::Nista };
         self.otvoren[i] = true;
@@ -192,6 +198,10 @@ impl Ponovi {
     }
 }
 impl Zadatak for Ponovi {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        if self.prikaz.is_some() { vec![(K::Nista, "Gledaj i zapamti redosled")] } else { vec![(K::Strelice, "biraj kliker"), (K::Ok, "pritisni ga")] }
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         self.nadji(x, y).map_or(Ishod::Nista, |i| self.unesi(i))
     }
@@ -347,6 +357,10 @@ impl Kombinacija {
     }
 }
 impl Zadatak for Kombinacija {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj boju ili dugme"), (K::Ok, match self.kursor { Some(6) => "obriši poslednji", Some(7) => "proveri kombinaciju", _ => "stavi kliker" })]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.radi() {
             return Ishod::Nista;
@@ -540,6 +554,10 @@ impl Broj {
     }
 }
 impl Zadatak for Broj {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj broj ili znak"), (K::Ok, "uzmi")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.moze(x, y) {
             return Ishod::Nista;
@@ -778,6 +796,10 @@ impl Rec {
     }
 }
 impl Zadatak for Rec {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj slovo"), (K::Ok, "premesti slovo")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.moze(x, y) {
             return Ishod::Nista;
@@ -990,6 +1012,10 @@ impl Pogodi {
     }
 }
 impl Zadatak for Pogodi {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj slovo"), (K::Ok, "pogađaj")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         (0..30).find(|i| u(Self::polje(*i), x, y)).map_or(Ishod::Nista, |i| self.pogadjaj(i))
     }
@@ -1144,6 +1170,10 @@ impl Razlike {
     }
 }
 impl Zadatak for Razlike {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "pomeraj pokazivač"), (K::Ok, "ovde je razlika")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if self.reseno() || self.otkriveno {
             return Ishod::Nista;
@@ -1329,6 +1359,10 @@ impl Sudoku {
     }
 }
 impl Zadatak for Sudoku {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        if self.bira_cifru.is_some() { vec![(K::Strelice, "biraj broj"), (K::Ok, "upiši ga")] } else { vec![(K::Strelice, "biraj polje"), (K::Ok, "upiši broj")] }
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.moze(x, y) {
             return Ishod::Nista;
@@ -1553,6 +1587,10 @@ impl Ukrstenica {
     }
 }
 impl Zadatak for Ukrstenica {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "pomeraj se po reči"), (K::Ok, "sledeća reč")]
+    }
     fn trazi_tekst(&self) -> bool {
         !self.reseno() && !self.otkriveno
     }
@@ -1705,6 +1743,10 @@ impl Mine {
     }
 }
 impl Zadatak for Mine {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj polje"), (K::Ok, if self.kursor == Some(self.n * self.n) { "uključi ili isključi zastavicu" } else if self.zastavica { "stavi zastavicu" } else { "otvori polje" })]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.moze(x, y) {
             return Ishod::Nista;
@@ -1887,6 +1929,10 @@ impl Slika {
     }
 }
 impl Zadatak for Slika {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj polje"), (K::Ok, "oboji polje")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         if !self.moze(x, y) {
             return Ishod::Nista;

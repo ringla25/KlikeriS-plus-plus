@@ -1,4 +1,4 @@
-KlikeriS++ 2.1.0
+KlikeriS++ 2.2.0
 ================
 Nova verzija kviza "Upotrebi klikere" (KlikeriS, Kvark Media i Decja televizija, 2002)
 za danasnje racunare i telefone. Trazi originalni disk ili njegovu .iso sliku.
@@ -18,7 +18,7 @@ Pokretanje: iz menija (Igre), sa desktopa, ili programom klikeri iz ovog foldera
 U igri
   mis              izbor pitanja, klikera, plocica i dugmadi
   strelice         pomeranje klikera; u slagalici guraju plocicu u prazno polje;
-                   biraju ponudjeni odgovor
+                   biraju ponudjeni odgovor (moze i klik na dugme, A B C D ili 1 2 3 4)
   W A S D          isto sto i strelice u slagalici
   Enter / razmak   postavljanje klikera, potvrda odgovora
   D / N            da / ne u BumBamu (moze i Y / X, strelice ili klik na krug)
@@ -45,7 +45,7 @@ Podesavanja (F1 ili zupcanik) imaju cetiri kartice
            prazna ivica za televizore koji seku sliku, a na telefonu i polozaj ekrana
   Efekti   stari televizor, filteri boja, osvetljenost, kontrast, zasicenost, linije i tamne ivice,
            prelazi, konfete
-  Zvuk     jacine i otkucaji u poslednjih deset sekundi
+  Zvuk     jacine, AI glas za nova pitanja, otkucaji u poslednjih deset sekundi
   Igra     dugme Preskoci, strelice, spice, tastatura (telefon i TV), vibracija
 
 Odgovori se mogu kucati i bez kvacica (c umesto č, dj umesto đ).
@@ -58,7 +58,7 @@ Dve verzije, bira se u instaleru
 Igra za Android telefon
   Na kraju instalacije klikni TELEFON, ili kasnije pokreni: klikeri --apk
   Igra radi i polozeno i uspravno, a kuca se na Android tastaturi ili na onoj u igri (Podesavanja, Igra).
-  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.1.0.apk (oko 1 GB).
+  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.2.0.apk (oko 1 GB).
   Prebaci ga na telefon (kablom, preko oblaka...), otvori ga tamo i dozvoli
   instaliranje iz tog izvora. Treba Android 7 ili noviji, 64-bitni ARM.
   Taj paket sadrzi originalnu igru sa tvog diska: samo je za tebe, nemoj ga deliti.
@@ -67,6 +67,17 @@ Igra za Android telefon
 
 Rezultati i podesavanja: ~/.local/share/klikeri/ (Windows: %APPDATA%\klikeri\)
 Ostaju i kad se igra ukloni.
+
+Novo u verziji 2.2.0
+  - ponudjeni odgovori su dugmad: klikni pravi, ili ga izaberi strelicama i potvrdi
+  - igra u drustvu izgleda kao kviz: originalne table i voditelj na televizoru
+  - "Izbor igara" u meniju igre u drustvu: sami birate sta sme da dodje
+  - sve zagonetke iz igre "Imas li kefalo", i novi primeri za Parove, Pogodi rec i Slagalicu
+  - zagonetke svaki put krecu iz drugog rasporeda
+  - vracen AI glas iz verzije 1.1.0 (Podesavanja, Zvuk)
+  - telefon: uvodna spica ide glatko, ekran se sam okrece, a polozaj moze i da se zakljuca
+  - Android TV: na dnu ekrana pise sta koje dugme na daljinskom u tom trenutku radi
+  - popravljeno: utihli zvuci u zagonetkama; upis na listu kad se poslednji zadatak ne resi
 
 Novo u verziji 2.1.0
   - vracene mini igre i zadaci iz igre "Imas li kefalo" i slike uvecane pomocu AI
@@ -87,7 +98,12 @@ Sta je novo u odnosu na igru iz 2002.
   - filteri slike starog televizora
   - pozadinska muzika, komponovana za ovu verziju
   - ista pitanja se ne ponavljaju dok se ne potrose ostala
-Nova pitanja nemaju glas: glas u igri je samo originalni.
+
+O glasu
+  Pitanja dodata do verzije 1.1.0 cita glas NAPRAVLJEN NA RACUNARU po uzoru na citaca iz
+  originalne igre (model OmniVoice, https://huggingface.co/k2-fsa/OmniVoice). To nisu snimci
+  tog coveka i on za njih nije dao saglasnost, a model je samo za nekomercijalnu upotrebu.
+  Zato je ova verzija samo za licnu upotrebu. Kasnije dodata pitanja nemaju glas.
 
 Prava
   Original: Kvark Media i Decja televizija, 2002. Slike, glasovi, snimci i pitanja iz

@@ -2,6 +2,7 @@
 //! Koordinate polja su na njenoj tabli od 525x300. Meni, brojac i pravila oko table su u igraonica.rs.
 use crate::igra::{Crtez, Taster};
 use crate::ploca::{u, Mesto};
+use crate::pravila::Slucaj;
 pub use crate::zadatak::Ishod;
 use crate::zadatak::{Zadatak, SIRINA, VISINA};
 
@@ -43,9 +44,9 @@ mod zvuk {
     pub const KUGLICA: u8 = 23;
     pub const PREMESTI: u8 = 24;
     pub const KUKA: u8 = 25;
-    pub const LJUBOMORA: u8 = 25;
+    pub const LJUBOMORA: u8 = 30;
     pub const VOZ: u8 = 26;
-    pub const PUN_CAMAC: u8 = 26;
+    pub const PUN_CAMAC: u8 = 30;
     pub const ISKRCAJ: u8 = 27;
     pub const UKRCAJ: u8 = 28;
 }
@@ -118,6 +119,13 @@ pub struct Mini {
     /// None dok se bira igra
     pub igra: Option<usize>,
     pub s: Vec<u8>,
+    /// raspored koji treba napraviti, i najmanji broj poteza do njega (0 gde se ne zna)
+    kraj: Vec<u8>,
+    pub najmanje: u32,
+    /// gde je krstarica krenula
+    pocetak: usize,
+    /// raspored je slucajan: kula onda mora bas na desni stub
+    slucajan: bool,
     pub izabrano: Option<usize>,
     pub potezi: u32,
     pub reseno: bool,
@@ -223,6 +231,14 @@ fn ljubomora(g: &[usize]) -> u8 {
     g.iter().filter(|z| **z > 3 && !g.contains(&(**z - 4)) && g.iter().any(|m| *m < 4)).fold(0, |b, z| b | 1 << (z - 4))
 }
 
+/// Parnost permutacije govori da li klizaljka sa toliko polja u redu uopste moze da se slozi.
+fn resiva_klizaljka(s: &[u8], n: usize) -> bool {
+    let z: Vec<u8> = s.iter().copied().filter(|x| *x > 0).collect();
+    let obrnutih: usize = (0..z.len()).map(|a| z[a..].iter().filter(|b| **b < z[a]).count()).sum();
+    let red = n - 1 - s.iter().position(|x| *x == 0).unwrap_or(0) / n;
+    (obrnutih + if n % 2 == 0 { red } else { 0 }) % 2 == 0
+}
+
 impl Mini {
     pub fn otvori(&mut self, i: usize) {
         self.igra = Some(i);
@@ -245,10 +261,78 @@ impl Mini {
             // gde je ko: 0 leva obala, 1 ostrvo, 2 desna obala, 3 u camcu; poslednji je camac
             Camac => vec![0; 9],
             // 0 pojedeno, 1 brodic, 2 krstarica
-            Krstarica(n, _, _, _, p) => (0..n * n).map(|k| 1 + (k == p) as u8).collect(),
+            Krstarica(n, _, _, _, p) => {
+                self.pocetak = p;
+                (0..n * n).map(|k| 1 + (k == p) as u8).collect()
+            }
             // predjeni mostovi, pa mesto na kom stoji covek
             Mostovi => vec![0, 0, 0, 0, 0, 0, 0, 0, 5],
         };
+        self.kraj = Self::kraj_originala(i);
+        (self.najmanje, self.slucajan) = (NAJMANJE[i], false);
+        self.pocni();
+    }
+    /// Isto kao `otvori`, ali svako seme daje drugi pocetni raspored. Uvek postoji resenje, a tezina je kao u originalu.
+    pub fn otvori_slucajno(&mut self, i: usize, seme: u64) {
+        self.otvori(i);
+        self.slucajan = true;
+        let mut r = Slucaj::new(seme);
+        match VRSTE[i] {
+            // od najveceg kotura: ko nije na svom stubu salje sve manje na treci, pa put uvek ima svih 2^n - 1 poteza
+            Kula(n) => {
+                let mut cilj = 2;
+                for d in (0..n).rev() {
+                    let na = (cilj + 1 + r.br(2)) % 3;
+                    self.s[d] = na as u8;
+                    cilj = 3 - cilj - na;
+                }
+            }
+            Klizanje(n, ..) if n > 3 => loop {
+                r.promesaj(&mut self.s);
+                if resiva_klizaljka(&self.s, n) && !self.slozeno() {
+                    break;
+                }
+            },
+            Rov(n, ..) if n > 8 => loop {
+                r.promesaj(&mut self.s[1..n]);
+                let v = &self.s[1..n];
+                let obrnutih: usize = (0..v.len()).map(|a| v[a..].iter().filter(|b| **b < v[a]).count()).sum();
+                if (n - 2..n + 4).contains(&obrnutih) {
+                    break;
+                }
+            },
+            // po tri zetona na prvih pet polja
+            Zetoni => {
+                for (k, p) in self.s.iter_mut().enumerate() {
+                    *p = (k / 3) as u8;
+                }
+                r.promesaj(&mut self.s);
+            }
+            // drugo pocetno mesto i nekoliko praznih polja
+            Krstarica(n, ..) => {
+                self.pocetak = r.br(n * n);
+                let mut redom: Vec<usize> = (0..n * n).filter(|k| *k != self.pocetak).collect();
+                r.promesaj(&mut redom);
+                self.s = (0..n * n).map(|k| 1 + (k == self.pocetak) as u8).collect();
+                redom.iter().take(n * n / 5).for_each(|k| self.s[*k] = 0);
+            }
+            // ostale su unapred izracunate, pa im se zna i najmanji broj poteza
+            _ => {
+                let svi: Vec<&str> = include_str!("podaci/rasporedi.txt").lines().filter(|l| l.split(' ').next().and_then(|x| x.parse().ok()) == Some(i)).collect();
+                if svi.is_empty() {
+                    return self.otvori(i);
+                }
+                let d: Vec<&str> = svi[r.br(svi.len())].split(' ').collect();
+                let niz = |t: &str| t.bytes().map(|b| b - b'A').collect();
+                (self.najmanje, self.s, self.kraj) = (d[1].parse().unwrap_or(0), niz(d[2]), niz(d[3]));
+            }
+        }
+        if matches!(VRSTE[i], Rov(..) | Zetoni) && !matches!(VRSTE[i], Rov(8, ..)) {
+            self.najmanje = 0;
+        }
+        self.pocni();
+    }
+    fn pocni(&mut self) {
         self.krstici = 0;
         (self.izabrano, self.potezi, self.reseno, self.nad, self.plovi) = (None, 0, false, None, None);
         (self.zvuk, self.poruka) = (0, self.pitanje());
@@ -256,21 +340,12 @@ impl Mini {
     pub fn slozeno(&self) -> bool {
         let Some(i) = self.igra else { return false };
         match VRSTE[i] {
-            // dovoljno je preneti celu kulu, na sredinu ili desno
-            Kula(_) => self.s[0] != 0 && self.s.iter().all(|k| *k == self.s[0]),
-            Klizanje(n, ..) => self.s.iter().enumerate().all(|(k, v)| *v as usize == (k + 1) % (n * n)),
-            Rov(n, ..) => (0..n - 1).all(|k| self.s[k] as usize == k + 1),
-            Kuglice => self.s == [2, 2, 2, 2, 0, 1, 1, 1, 1],
-            KugliceBrojevi => self.s == [24, 23, 22, 21, 0, 11, 12, 13, 14],
-            Viktorija => (0..17).all(|k| self.s[k] == [2, 0, 1][(k >= 8) as usize + (k > 8) as usize]),
-            Cev => self.s.iter().enumerate().all(|(k, v)| k == *v as usize),
-            Zetoni => self.s.iter().all(|k| *k == 5),
-            Namestaj => self.s == [4, 2, 5, 1, 0, 3],
-            Vozovi => self.s == [3, 4, 0, 0, 1, 2],
-            Lokomotiva => self.s[..3] == [1, 14, 7],
-            Camac => self.s[..8].iter().all(|k| *k == 2),
+            // u originalu je dovoljno preneti celu kulu, na sredinu ili desno
+            Kula(_) if !self.slucajan => self.s[0] != 0 && self.s.iter().all(|k| *k == self.s[0]),
+            Lokomotiva => self.s[..3] == self.kraj[..3],
+            Camac => self.s[..8] == self.kraj[..8],
             Krstarica(..) => !self.s.contains(&1),
-            Mostovi => self.s == [1, 1, 1, 1, 1, 1, 1, 1, 5],
+            _ => self.s == self.kraj,
         }
     }
     /// Polje sa table: gornji levi ugao i velicina.
@@ -565,9 +640,10 @@ impl Mini {
 
     /// Raspored koji treba napraviti.
     pub fn cilj(&self) -> Mini {
-        let mut c = Mini { igra: self.igra, ..Mini::default() };
-        let Some(i) = self.igra else { return c };
-        c.s = match VRSTE[i] {
+        Mini { igra: self.igra, s: self.kraj.clone(), kraj: self.kraj.clone(), pocetak: self.pocetak, slucajan: self.slucajan, ..Mini::default() }
+    }
+    fn kraj_originala(i: usize) -> Vec<u8> {
+        match VRSTE[i] {
             Kula(n) => vec![2; n],
             Klizanje(n, ..) => (0..(n * n) as u8).map(|k| (k + 1) % (n * n) as u8).collect(),
             Rov(n, ..) => (0..n as u8 + 3).map(|k| if (k as usize) < n - 1 { k + 1 } else { 0 }).collect(),
@@ -582,8 +658,7 @@ impl Mini {
             Camac => vec![2; 9],
             Krstarica(n, ..) => (0..n * n).map(|k| 2 * (k == n * n - 1) as u8).collect(),
             Mostovi => vec![1, 1, 1, 1, 1, 1, 1, 1, 5],
-        };
-        c
+        }
     }
 
     // ------------------------------------------------------------ mis i tastatura (koordinate table 525x300)
@@ -655,7 +730,7 @@ impl Mini {
     pub fn scena(&self, o: &mut Vec<Crtez>, m: &Mesto) {
         let Some(i) = self.igra else { return };
         if let Some((pre, ..)) = &self.plovi {
-            return Mini { igra: self.igra, s: pre.clone(), ..Mini::default() }.scena(o, m);
+            return Mini { igra: self.igra, s: pre.clone(), pocetak: self.pocetak, ..Mini::default() }.scena(o, m);
         }
         let (v, oz) = (VRSTE[i], OZNAKA[i]);
         m.slika(o, &format!("MI{oz:02}_EKRAN"), (0.0, 0.0, SIRINA, VISINA));
@@ -707,9 +782,9 @@ impl Mini {
                     }
                 }
                 Camac => {}
-                Krstarica(n, .., pocetak) => {
+                Krstarica(n, ..) => {
                     let boja = if (k / n + k % n) % 2 == 0 { "Y" } else { "C" };
-                    s(if self.s[k] == 0 && k == pocetak { "SK".into() } else { format!("{boja}{}", ["P", "B", "K"][self.s[k] as usize]) }, p)
+                    s(if self.s[k] == 0 && k == self.pocetak { "SK".into() } else { format!("{boja}{}", ["P", "B", "K"][self.s[k] as usize]) }, p)
                 }
                 Mostovi if k < 8 && self.s[k] == 1 => s(format!("MOST{}", k + 1), p),
                 Mostovi => {}
@@ -753,6 +828,24 @@ impl Mini {
 }
 
 impl Zadatak for Mini {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        let Some(i) = self.igra else { return vec![] };
+        let drzi = self.izabrano.is_some();
+        match VRSTE[i] {
+            Klizanje(..) => vec![(K::Strelice, "guraj pločicu na prazno mesto")],
+            Namestaj => vec![(K::Strelice, "guraj nameštaj u praznu sobu")],
+            Kula(_) => vec![(K::LevoDesno, "biraj kulu"), (K::Ok, if drzi { "spusti kotur" } else { "uzmi kotur" })],
+            Zetoni => vec![(K::LevoDesno, "biraj polje"), (K::Ok, if drzi { "spusti žeton" } else { "uzmi žeton" })],
+            Vozovi => vec![(K::Strelice, "biraj"), (K::Ok, if drzi { "pošalji voz ovde" } else { "izaberi voz" })],
+            Cev => vec![(K::Strelice, "biraj otvor"), (K::Ok, "izvuci kuglicu")],
+            Camac => vec![(K::Strelice, "biraj osobu ili obalu"), (K::Ok, "ukrcaj, iskrcaj ili plovi")],
+            Lokomotiva => vec![(K::Strelice, "biraj mesto ili kuku"), (K::Ok, "vozi ili spoji")],
+            Krstarica(..) => vec![(K::Strelice, "biraj polje"), (K::Ok, "plovi dotle")],
+            Mostovi => vec![(K::Strelice, "biraj most"), (K::Ok, "pređi ga")],
+            _ => vec![(K::Strelice, "biraj kuglicu"), (K::Ok, "pomeri je")],
+        }
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         self.klik(x, y)
     }
@@ -782,6 +875,9 @@ impl Zadatak for Mini {
     }
     fn scena(&self, o: &mut Vec<Crtez>, m: &Mesto) {
         self.scena(o, m)
+    }
+    fn najmanje(&self) -> Option<u32> {
+        (self.najmanje > 0).then_some(self.najmanje)
     }
     fn cilj(&self, o: &mut Vec<Crtez>, m: &Mesto) -> bool {
         self.cilj().scena(o, m);
@@ -853,30 +949,34 @@ mod testovi {
             assert_eq!(n, NAJMANJE[i], "igra {i}");
         }
     }
+    /// Najmanji broj poteza kroz prave klikove, za igre u kojima neki klikovi nisu potez.
+    fn potezima(m: Mini) -> Option<u32> {
+        let mut cena = HashMap::from([((m.s.clone(), None), 0)]);
+        let mut red = VecDeque::from([m]);
+        while let Some(m) = red.pop_front() {
+            if m.reseno {
+                return Some(m.potezi);
+            }
+            if cena[&(m.s.clone(), m.izabrano)] < m.potezi {
+                continue;
+            }
+            for k in (0..64).filter(|k| m.polje(*k).is_some()) {
+                let mut x = m.clone();
+                x.potez(k);
+                let c = cena.entry((x.s.clone(), x.izabrano)).or_insert(u32::MAX);
+                if x.potezi < *c {
+                    *c = x.potezi;
+                    if x.potezi == m.potezi { red.push_front(x) } else { red.push_back(x) }
+                }
+            }
+        }
+        None
+    }
     /// Nove igre: svaki klik koji moze igrac, s tim da spajanje i ukrcavanje ne kostaju potez.
     #[test]
     fn najmanji_broj_poteza_novih() {
         for i in [13, 14, 15, 16, 19] {
-            let mut cena = HashMap::from([((nova(i).s, None), 0)]);
-            let mut red = VecDeque::from([nova(i)]);
-            let najm = loop {
-                let m = red.pop_front().unwrap_or_else(|| panic!("igra {i} nema resenje"));
-                if m.reseno {
-                    break m.potezi;
-                }
-                if cena[&(m.s.clone(), m.izabrano)] < m.potezi {
-                    continue;
-                }
-                for k in (0..64).filter(|k| m.polje(*k).is_some()) {
-                    let mut x = m.clone();
-                    x.potez(k);
-                    let c = cena.entry((x.s.clone(), x.izabrano)).or_insert(u32::MAX);
-                    if x.potezi < *c {
-                        *c = x.potezi;
-                        if x.potezi == m.potezi { red.push_front(x) } else { red.push_back(x) }
-                    }
-                }
-            };
+            let najm = potezima(nova(i)).unwrap_or_else(|| panic!("igra {i} nema resenje"));
             println!("igra {i}: {najm}");
             assert!(NAJMANJE[i] == najm, "igra {i}: {najm}");
         }
@@ -1045,6 +1145,181 @@ mod testovi {
         for i in ime {
             assert!(iz.velicina(&i).is_some(), "nema slike {i}");
         }
+    }
+    /// Svi rasporedi do kojih se stize iz `s`, po talasima; potezi ovih igara su povratni.
+    fn talasi(i: usize, s: &[u8], najdalje: usize) -> Vec<Vec<Vec<u8>>> {
+        let m0 = Mini { igra: Some(i), kraj: vec![99; s.len()], ..Mini::default() };
+        let mut vid = HashSet::from([s.to_vec()]);
+        let mut o = vec![vec![s.to_vec()]];
+        while o.len() <= najdalje {
+            let mut novi = vec![];
+            for s in o.last().unwrap() {
+                let m = Mini { s: s.clone(), ..m0.clone() };
+                for a in (0..s.len()).filter(|a| s[*a] > 0) {
+                    for b in m.slobodna(a) {
+                        let mut t = s.clone();
+                        t.swap(a, b);
+                        if vid.insert(t.clone()) {
+                            novi.push(t);
+                        }
+                    }
+                }
+            }
+            if novi.is_empty() {
+                break;
+            }
+            o.push(novi);
+        }
+        o
+    }
+    /// Pravi src/podaci/rasporedi.txt: igra, najmanje poteza, pocetak i kraj. KLIKERI_RASPOREDI=fajl
+    #[test]
+    #[ignore]
+    fn napravi_rasporede() {
+        const KOLIKO: usize = 300;
+        let red = |i: usize, n: u32, a: &[u8], b: &[u8]| {
+            let t = |s: &[u8]| s.iter().map(|x| char::from(b'A' + x)).collect::<String>();
+            format!("{i} {n} {} {}\n", t(a), t(b))
+        };
+        let slucajan = |i: usize, s: Vec<u8>, kraj: Vec<u8>| {
+            let mut m = nova(i);
+            (m.s, m.kraj) = (s, kraj);
+            m
+        };
+        let svi: Vec<Vec<String>> = std::thread::scope(|sc| {
+            [3usize, 6, 8, 9, 10, 11, 13, 14, 15, 16, 19]
+                .map(|i| {
+                    let red = &red;
+                    let slucajan = &slucajan;
+                    sc.spawn(move || {
+                        let mut r = Slucaj::new(77 + i as u64);
+                        let kraj = Mini::kraj_originala(i);
+                        let mut o: Vec<String> = vec![];
+                        match i {
+                            3 | 6 | 8 | 9 | 10 => {
+                                let (a, b) = [(26, 26), (45, 45), (17, 22), (34, 34), (36, 36)][[3, 6, 8, 9, 10].iter().position(|x| *x == i).unwrap()];
+                                let v = talasi(i, &kraj, b);
+                                for (d, s) in v.iter().enumerate().skip(a) {
+                                    o.extend(s.iter().map(|s| red(i, d as u32, s, &kraj)));
+                                }
+                            }
+                            // potezi unazad, pa provera da nema kraceg puta
+                            11 => {
+                                while o.len() < KOLIKO {
+                                    let mut s = kraj.clone();
+                                    for _ in 0..8 {
+                                        let x = s.pop().unwrap();
+                                        s.insert(OTVORI[r.br(3)], x);
+                                    }
+                                    if potezima(slucajan(i, s.clone(), kraj.clone())) == Some(8) {
+                                        o.push(red(i, 8, &s, &kraj));
+                                    }
+                                }
+                            }
+                            13 | 14 => {
+                                while o.len() < KOLIKO {
+                                    let mut c: Vec<u8> = (1..if i == 13 { 6 } else { 5 }).collect();
+                                    r.promesaj(&mut c);
+                                    if i == 13 { c.insert(4, 0) } else { c.splice(2..2, [0, 0]); }
+                                    let v = talasi(i, &c, 21);
+                                    let dobri: Vec<(usize, &Vec<u8>)> = v.iter().enumerate().skip(if i == 13 { 16 } else { 8 }).flat_map(|(d, s)| s.iter().map(move |s| (d, s))).filter(|(_, s)| if i == 13 { s[4] == 0 } else { s[2] == 0 && s[3] == 0 }).collect();
+                                    if !dobri.is_empty() {
+                                        let (d, s) = dobri[r.br(dobri.len())];
+                                        o.push(red(i, d as u32, s, &c));
+                                    }
+                                }
+                            }
+                            15 => {
+                                for (z, n) in (0..32).map(|k| (5 + k % 4, 13 + k / 4 % 4)) .collect::<HashSet<(u8, u8)>>() {
+                                    for lok in [1, 2, 3, 4, 17, 18, 19, 20] {
+                                        for (a, b) in [(z, n), (n, z)] {
+                                            // vagoni treba da zamene strane, a lokomotiva da se vrati odakle je krenula
+                                            let (s, k) = (vec![lok, a, b, 0], vec![lok, if a < 9 { a + 8 } else { a - 8 }, if b < 9 { b + 8 } else { b - 8 }, 0]);
+                                            if let Some(d) = potezima(slucajan(i, s.clone(), k.clone())).filter(|d| *d >= 12) {
+                                                o.push(red(i, d, &s, &k));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            16 => {
+                                while o.len() < 120 {
+                                    let mut s: Vec<u8> = (0..9).map(|_| r.br(4) as u8 / 3).collect();
+                                    s[8] = r.br(2) as u8;
+                                    let m = slucajan(i, s.clone(), kraj.clone());
+                                    if ljubomora(&m.grupa(&[0])) + ljubomora(&m.grupa(&[1])) > 0 || m.grupa(&[s[8]]).is_empty() {
+                                        continue;
+                                    }
+                                    if let Some(d) = potezima(m).filter(|d| *d >= 10) {
+                                        o.push(red(i, d, &s, &kraj));
+                                    }
+                                }
+                            }
+                            _ => {
+                                for (a, b) in (0..25).map(|k| (k / 5 + 1, k % 5 + 1)) {
+                                    let (mut s, mut k) = (vec![0; 9], vec![1; 9]);
+                                    (s[8], k[8]) = (a, b);
+                                    if let Some(d) = potezima(slucajan(i, s.clone(), k.clone())).filter(|d| *d >= 9) {
+                                        o.push(red(i, d, &s, &k));
+                                    }
+                                }
+                            }
+                        }
+                        o.sort();
+                        o.dedup();
+                        r.promesaj(&mut o);
+                        o.truncate(KOLIKO);
+                        println!("igra {i}: {}", o.len());
+                        o
+                    })
+                })
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .collect()
+        });
+        std::fs::write(std::env::var("KLIKERI_RASPOREDI").expect("KLIKERI_RASPOREDI=fajl"), svi.concat().concat()).unwrap();
+    }
+    /// Svako seme daje nov raspored koji nije vec resen, a svi iz tabele se zaista mogu resiti.
+    #[test]
+    fn svaki_put_drugaciji_raspored() {
+        for i in 0..BROJ {
+            let mut razlicitih = HashSet::new();
+            for seme in 1..200 {
+                let mut m = Mini::default();
+                m.otvori_slucajno(i, seme);
+                assert!(!m.slozeno() && m.cilj().slozeno() || matches!(VRSTE[i], Krstarica(..)), "igra {i} seme {seme}");
+                if let Klizanje(n, ..) = VRSTE[i] {
+                    assert!(resiva_klizaljka(&m.s, n));
+                }
+                razlicitih.insert((m.s, m.kraj));
+            }
+            assert!(razlicitih.len() >= if i == 19 { 15 } else { 25 }, "igra {i}: samo {}", razlicitih.len());
+        }
+    }
+    /// Kula sa slucajnim pocetkom trazi bas onoliko poteza koliko pise.
+    #[test]
+    fn slucajna_kula_je_teska_kao_prava() {
+        for seme in 1..6 {
+            let mut m = Mini::default();
+            m.otvori_slucajno(0, seme);
+            assert_eq!(potezima(m), Some(31));
+        }
+    }
+    /// Po nekoliko rasporeda iz svake tabele se ponovo resi pravim klikovima.
+    #[test]
+    fn tabela_govori_istinu() {
+        std::thread::scope(|sc| {
+            for i in [8, 11, 13, 14, 15, 16, 19] {
+                sc.spawn(move || {
+                    for seme in 1..5 {
+                        let mut m = Mini::default();
+                        m.otvori_slucajno(i, seme);
+                        let n = m.najmanje;
+                        assert_eq!(potezima(m), Some(n), "igra {i} seme {seme}");
+                    }
+                });
+            }
+        });
     }
     /// Resenja kao nizovi klikova, da ih odigra kod originala: KLIKERI_RESENJA=fajl cargo test --lib -- --ignored resenja_za
     #[test]

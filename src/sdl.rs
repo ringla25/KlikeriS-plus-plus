@@ -98,6 +98,7 @@ extern "C" {
 const RGBA: u32 = 376840196;
 const YUV420: u32 = 1448433993;
 const PREMNOZENO: u32 = 0x10;
+const MNOZI: u32 = 0x4;
 
 fn c(s: &str) -> CString {
     CString::new(s.replace('\0', "")).unwrap()
@@ -306,6 +307,10 @@ impl Ekran {
     #[cfg(not(target_os = "android"))]
     pub fn polozaj(&self, _: u8) {}
     /// Providnost cele slike 0..1; boje su premnozene, pa se menjaju zajedno sa njom.
+    /// Isto za snimak, cija slika nije premnozena providnoscu.
+    pub fn providnost_snimka(&self, t: &Tekstura, a: f32) {
+        unsafe { SDL_SetTextureAlphaMod(t.t, (a.clamp(0.0, 1.0) * 255.0) as u8) };
+    }
     pub fn providnost(&self, t: &Tekstura, a: f32) {
         let v = (a.clamp(0.0, 1.0) * 255.0) as u8;
         unsafe {
@@ -333,6 +338,10 @@ impl Ekran {
             Some(Tekstura { t, w, h })
         }
     }
+    /// Slika koja sve ispod sebe pomnozi svojom bojom.
+    pub fn slika_mnozi(&self, w: usize, h: usize, px: &[u8]) -> Option<Tekstura> {
+        self.slika(w, h, px).inspect(|t| unsafe { _ = SDL_SetTextureBlendMode(t.t, MNOZI) })
+    }
     /// Nova sadrzina iste velicine.
     pub fn osvezi(&self, t: &Tekstura, px: &[u8]) {
         assert_eq!(px.len(), t.w * t.h * 4);
@@ -340,6 +349,7 @@ impl Ekran {
     }
     pub fn video(&self, w: usize, h: usize) -> Option<Tekstura> {
         let t = unsafe { SDL_CreateTexture(self.r, YUV420, 1, w as i32, h as i32) };
+        unsafe { SDL_SetTextureBlendMode(t, 1) };
         (!t.is_null()).then_some(Tekstura { t, w, h })
     }
     pub fn kadar(&self, t: &Tekstura, p: &[Vec<u8>; 3]) {

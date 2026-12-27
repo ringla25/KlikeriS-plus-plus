@@ -51,22 +51,22 @@ fn dct(a: &[f32; 64], b: &[[f32; 8]; 8]) -> [f32; 64] {
 }
 fn idct(a: &[f32; 64], b: &[[f32; 8]; 8]) -> [f32; 64] {
     let (mut t, mut o) = ([0f32; 64], [0f32; 64]);
+    let mut puni = [false; 8];
     for v in 0..8 {
+        let red: &mut [f32; 8] = (&mut t[v * 8..v * 8 + 8]).try_into().unwrap();
         for u in 0..8 {
             let c = a[v * 8 + u];
             if c != 0.0 {
-                for x in 0..8 {
-                    t[v * 8 + x] += c * b[u][x];
-                }
+                puni[v] = true;
+                red.iter_mut().zip(&b[u]).for_each(|(t, b)| *t += c * b);
             }
         }
     }
-    for v in 0..8 {
-        for y in 0..8 {
-            let c = b[v][y];
-            for x in 0..8 {
-                o[y * 8 + x] += t[v * 8 + x] * c;
-            }
+    // vecina blokova ima koeficijente samo u prvih nekoliko redova
+    for (v, _) in puni.iter().enumerate().filter(|p| *p.1) {
+        let red: [f32; 8] = t[v * 8..v * 8 + 8].try_into().unwrap();
+        for (o, c) in o.chunks_exact_mut(8).zip(&b[v]) {
+            o.iter_mut().zip(&red).for_each(|(o, t)| *o += t * c);
         }
     }
     o
@@ -136,6 +136,12 @@ pub struct Stanje {
 }
 
 fn uzmi(p: &[u8], w: usize, h: usize, x: i32, y: i32, n: usize, o: &mut [f32]) {
+    if x >= 0 && y >= 0 && x as usize + n <= w && y as usize + n <= h {
+        for (o, p) in o.chunks_exact_mut(n).zip(p[y as usize * w + x as usize..].chunks(w)) {
+            o.iter_mut().zip(p).for_each(|(o, p)| *o = *p as f32);
+        }
+        return;
+    }
     for j in 0..n {
         let yy = (y + j as i32).clamp(0, h as i32 - 1) as usize;
         for i in 0..n {
@@ -309,19 +315,20 @@ impl Stanje {
                 for n in 0..6 {
                     let ima = blok(t, &mut self.m, (n > 3) as usize, &mut koef[n]);
                     let (pl, pw, bx, by) = mesto(n);
-                    let r = if ima {
-                        let mut f = [0f32; 64];
-                        for i in 0..64 {
+                    let red = self.kadar.p[pl][by * pw + bx..].chunks_mut(pw).zip(pr[n].chunks_exact(8));
+                    if !ima {
+                        red.for_each(|(o, p)| o[..8].iter_mut().zip(p).for_each(|(o, p)| *o = (p + 0.5) as u8));
+                        continue;
+                    }
+                    let mut f = [0f32; 64];
+                    for i in 0..64 {
+                        if koef[n][i] != 0 {
                             let z = CIKCAK[i] as usize;
                             f[z] = koef[n][i] as f32 * korak(z, self.q, n > 3);
                         }
-                        idct(&f, b)
-                    } else {
-                        [0f32; 64]
-                    };
-                    for i in 0..64 {
-                        self.kadar.p[pl][(by + i / 8) * pw + bx + i % 8] = (pr[n][i] + r[i] + 0.5) as u8;
                     }
+                    let r = idct(&f, b);
+                    red.zip(r.chunks_exact(8)).for_each(|((o, p), r)| o[..8].iter_mut().zip(p.iter().zip(r)).for_each(|(o, (p, r))| *o = (p + r + 0.5) as u8));
                 }
             }
         }

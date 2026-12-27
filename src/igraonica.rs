@@ -3,7 +3,8 @@
 use crate::igra::{Crtez, Taster};
 use crate::krugovi::{Krugovi, Vrsta};
 use crate::liste::{datum, sredi_ime, Liste, Upis, IME_NAJVISE};
-use crate::mini::{Mini, NAJMANJE};
+use crate::logika::*;
+use crate::mini::Mini;
 use crate::ploca::*;
 use crate::sah::Sah;
 use crate::table::*;
@@ -41,27 +42,27 @@ const fn nova(kljuc: &'static str, ime: &'static str, cilj: &'static str, pravil
     Opis { kljuc, ime, cilj, pravila, mera }
 }
 /// Redosled prvih dvadeset je isti kao u mini.rs.
-pub const OPISI: [Opis; 45] = [
-    kef("kula5", "Hanojska kula 5", "Preseli kulu na desni stub!", "Prenesi sve koturove na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
-    kef("kula6", "Hanojska kula 6", "Preseli kulu na desni stub!", "Prenesi sve koturove na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
-    kef("kula7", "Hanojska kula 7", "Preseli kulu na desni stub!", "Prenesi sve koturove na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
+pub const OPISI: [Opis; 49] = [
+    kef("kula5", "Hanojska kula 5", "Složi celu kulu na desni stub!", "Koturovi su razbacani. Složi ih sve na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
+    kef("kula6", "Hanojska kula 6", "Složi celu kulu na desni stub!", "Koturovi su razbacani. Složi ih sve na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
+    kef("kula7", "Hanojska kula 7", "Složi celu kulu na desni stub!", "Koturovi su razbacani. Složi ih sve na desni stub, jedan po jedan. Veći kotur ne sme na manji. Što manje poteza, to bolje."),
     kef("osmica", "Osmica", "Složi brojeve po redu!", "Složi brojeve po redu, tako da prazno polje bude poslednje. Što manje poteza, to bolje."),
     kef("petnaestica", "Petnaestica", "Složi brojeve po redu!", "Složi brojeve po redu, tako da prazno polje bude poslednje. Što manje poteza, to bolje."),
     kef("dvadesetcetvorka", "Dvadesetčetvorka", "Složi brojeve po redu!", "Složi brojeve po redu, tako da prazno polje bude poslednje. Što manje poteza, to bolje."),
-    kef("rov7", "Rov 7", "Dovedi jedinicu na početak rova!", "Dovedi broj 1 na početak rova. Udubljenja služe za mimoilaženje. Što manje poteza, to bolje."),
-    kef("rov9", "Rov 9", "Dovedi jedinicu na početak rova!", "Dovedi broj 1 na početak rova. Udubljenja služe za mimoilaženje. Što manje poteza, to bolje."),
-    kef("dual", "Dual", "Neka žute i crvene kuglice zamene strane!", "Zameni mesta žutim i crvenim kuglicama. Kuglica ide na susedno polje ili preskače jednu. Što manje poteza, to bolje."),
-    kef("dual14", "Dual 1-4", "Neka kuglice zamene strane!", "Zameni mesta kuglicama tako da brojevi rastu ka krajevima. Sme se preskočiti jedna. Što manje poteza, to bolje."),
-    kef("viktorija", "Viktorija", "Neka plave i zelene kuglice zamene strane!", "Zameni mesta kuglicama. Kuglica ide ukoso na susedno polje ili preskače jednu. Što manje poteza, to bolje."),
+    kef("rov7", "Rov 7", "Složi brojeve po redu!", "Poređaj brojeve u rovu od 1 nadesno. Udubljenja služe za mimoilaženje. Što manje poteza, to bolje."),
+    kef("rov9", "Rov 9", "Složi brojeve po redu!", "Poređaj brojeve u rovu od 1 nadesno. Udubljenja služe za mimoilaženje. Što manje poteza, to bolje."),
+    kef("dual", "Dual", "Žute kuglice desno, crvene levo!", "Razvrstaj žute i crvene kuglice kao na maloj slici. Kuglica ide na susedno polje ili preskače jednu. Što manje poteza, to bolje."),
+    kef("dual14", "Dual 1-4", "Rasporedi kuglice kao na maloj slici!", "Složi kuglice tako da brojevi rastu ka krajevima. Sme se preskočiti jedna. Što manje poteza, to bolje."),
+    kef("viktorija", "Viktorija", "Razvrstaj plave i zelene kuglice!", "Rasporedi kuglice kao na maloj slici. Kuglica ide ukoso na susedno polje ili preskače jednu. Što manje poteza, to bolje."),
     kef("kmniz", "KM-niz", "Složi kuglice od najmanje do najveće!", "Klikni na kuglicu u otvoru i ona odlazi na vrh. Složi ih po redu od 0 do 9. Što manje poteza, to bolje."),
-    kef("zetoni", "Žetoni", "Preseli žetone sasvim desno!", "Prenesi sve žetone na krajnje desno polje, jedan po jedan. Žeton ide na prazno polje ili na veći broj. Što manje poteza, to bolje."),
-    kef("namestaj", "Nameštaj", "Preuredi stan kao na slici!", "Razmesti gore sto, kauč i klavir, a dole ormar i krevet. Nameštaj se gura samo u praznu sobu. Što manje poteza, to bolje."),
-    kef("vozovi", "Vozovi", "Pomozi vozovima da se mimoiđu!", "Vozovi treba da se mimoiđu i ostanu u istom redosledu. Na sporedni kolosek staje samo jedan. Što manje poteza, to bolje."),
-    kef("lokomotiva", "Lokomotiva", "Neka vagoni zamene mesta!", "Zameni mesta vagonima i vrati lokomotivu na početak. Vagoni ne mogu kroz uski prolaz, a spajaju se kukama. Što manje poteza, to bolje."),
-    kef("ljubomora", "Ljubomora", "Preveži sve na drugu obalu!", "Prebaci sve na desnu obalu, najviše dvoje u čamcu. Žena ne sme biti sa tuđim mužem bez svog. Što manje poteza, to bolje."),
+    kef("zetoni", "Žetoni", "Preseli žetone sasvim desno!", "Žetoni su podeljeni na pet gomila. Prenesi sve na krajnje desno polje, jedan po jedan. Žeton ide na prazno polje ili na veći broj. Što manje poteza, to bolje."),
+    kef("namestaj", "Nameštaj", "Preuredi stan kao na slici!", "Razmesti nameštaj kao na maloj slici. Nameštaj se gura samo u praznu sobu. Što manje poteza, to bolje."),
+    kef("vozovi", "Vozovi", "Rasporedi vozove kao na slici!", "Dovedi svaki voz na mesto sa male slike. Na sporedni kolosek staje samo jedan. Što manje poteza, to bolje."),
+    kef("lokomotiva", "Lokomotiva", "Neka vagoni zamene mesta!", "Zameni mesta vagonima i vrati lokomotivu odakle je krenula. Vagoni ne mogu kroz uski prolaz, a spajaju se kukama. Što manje poteza, to bolje."),
+    kef("ljubomora", "Ljubomora", "Preveži sve na drugu obalu!", "Neki su već na ostrvu. Prebaci sve na desnu obalu, najviše dvoje u čamcu. Žena ne sme biti sa tuđim mužem bez svog. Što manje poteza, to bolje."),
     kef("krstarica6", "Krstarica 6", "Pokupi sve brodiće!", "Pojedi sve brodiće. Krstarica ide pravo ili ukoso, a potez traje dok ne promeni pravac. Što manje poteza, to bolje."),
     kef("krstarica8", "Krstarica 8", "Pokupi sve brodiće!", "Pojedi sve brodiće. Krstarica ide pravo ili ukoso, a potez traje dok ne promeni pravac. Što manje poteza, to bolje."),
-    kef("mostovi", "Mostovi", "Obiđi sve mostove i vrati se kući!", "Pređi svaki most bar jednom i vrati se na početno mesto. Klikni na most uz koji stojiš. Što manje poteza, to bolje."),
+    kef("mostovi", "Mostovi", "Obiđi sve mostove!", "Pređi svaki most bar jednom i završi na mestu sa male slike. Klikni na most uz koji stojiš. Što manje poteza, to bolje."),
     nova("parovi", "Parovi", "Nađi sve parove u što manje poteza!", "Klikni dve karte. Ako su iste, ostaju otvorene, a ako nisu, zatvaraju se. Zapamti gde je koja slika. Jedan potez su dve otvorene karte.", Mera::Potezi),
     nova("ponovi", "Ponovi niz", "Ponovi što duži niz klikera!", "Klikeri zasvetle jedan po jedan, a ti ih klikni istim redom. Posle svakog tačnog niza dodaje se još jedan kliker. Prva greška završava igru.", Mera::Bodovi),
     nova("kombinacija", "Kombinacija", "Otkrij skrivenu kombinaciju od četiri klikera!", "Boje mogu i da se ponove. Crna tačka znači da je jedan kliker prave boje i na pravom mestu, a bela da je boja prava, ali mesto nije. Imaš osam pokušaja.", Mera::Potezi),
@@ -87,6 +88,10 @@ pub const OPISI: [Opis; 45] = [
     nova("redosled", "Po redu", "Poređaj svih pet po redu!", "Klikni prvo ono što je na početku, pa ono što dolazi posle, sve do kraja. Prva greška završava zadatak. Ima deset zadataka, a brži odgovor nosi više bodova.", Mera::Bodovi),
     nova("sluh", "Oštar sluh", "Otkrij koji ton je promenjen!", "Čuješ istu melodiju dva puta, ali je drugi put jedan ton drugačiji. Klikni kliker sa njegovim brojem. Uključi zvuk! Ima deset melodija, a brži odgovor nosi više bodova.", Mera::Bodovi),
     nova("put", "Snađi se", "Prati uputstvo i pronađi cilj!", "Kreni od strelice i idi redom kako piše. Levo i desno računaj kao da stojiš na strelici i gledaš kuda ona pokazuje. Ima deset puteva, a brži odgovor nosi više bodova.", Mera::Bodovi),
+    nova("kefalo", "Pitanja iz Kefala", "Odgovori na deset pitanja iz Kefala!", "Pitanja su od lakih ka sve težim. Pogledaj sliku, pa klikni odgovor ili ga upiši i potvrdi. Uz neka pitanja se odgovara slovom ili znakom. Brži odgovor nosi više bodova.", Mera::Bodovi),
+    nova("znanje", "Opšte znanje", "Pokaži šta sve znaš o svetu oko sebe!", "Pitanja su o biljkama, životinjama, Zemlji, mitovima i slavnim junacima. Izaberi jedan od tri odgovora. Ima deset pitanja, a brži odgovor nosi više bodova.", Mera::Bodovi),
+    nova("soliter", "Kineska dama", "Skini što više klikera sa table!", "Klikerom preskoči susedni kliker i on nestaje. Skače se pravo, nikad ukoso, i uvek u praznu rupu. Potez možeš da vratiš. Pokušaj da ostane samo jedan!", Mera::Bodovi),
+    nova("susedi", "Loši susedi", "Popuni tablu tako da se niko ne svađa!", "Neke boje ne smeju da stoje jedna do druge, ni pored ni iznad. Svake boje ima jednako. Izaberi boju, pa klikni polje, a ponovljen klik skida kliker. Tamna polja su zadata.", Mera::Sekunde),
 ];
 /// Prvih dvadeset je iz Kefala, ostale su nove.
 pub const KEFALO: usize = 20;
@@ -199,9 +204,13 @@ pub fn napravi(i: usize, seme: u64, zadatak: bool) -> Box<dyn Zadatak> {
         22 => krug(Vrsta::Redosled),
         23 => krug(Vrsta::Sluh),
         24 => krug(Vrsta::Put),
+        25 => Box::new(Kefalo::nova(seme, zadatak)),
+        26 => krug(Vrsta::Znanje),
+        27 => Box::new(Dama::nova(seme, zadatak)),
+        28 => Box::new(Susedi::nova(seme, zadatak)),
         _ => {
             let mut m = Mini::default();
-            m.otvori(i);
+            m.otvori_slucajno(i, seme);
             Box::new(m)
         }
     }
@@ -363,6 +372,19 @@ impl Igraonica {
     }
     pub fn ime_sad(&self) -> Option<&String> {
         matches!(self.prozor, Prozorcic::Ime(_)).then_some(&self.ime)
+    }
+    /// Sta daljinski sada radi u ovom prozoru (kucanje opisuje igra.rs).
+    pub fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        match self.prozor {
+            Prozorcic::Meni(_) => return vec![(K::GoreDole, "biraj"), (K::Ok, "potvrdi"), (K::Nazad, "sve mini igre")],
+            Prozorcic::Nema => {}
+            _ => return vec![(K::Ok, "zatvori")],
+        }
+        let Some(z) = self.z() else { return vec![(K::Strelice, "biraj igru"), (K::Ok, "igraj"), (K::Nazad, "nazad u kviz")] };
+        let mut v = if z.reseno() { vec![(K::Nista, "Zadatak je gotov")] } else { z.komande() };
+        v.push((K::Nazad, "pauza, pravila i nova igra"));
+        v
     }
     pub fn trazi_tekst(&self) -> bool {
         match self.prozor {
@@ -605,7 +627,7 @@ impl Igraonica {
     fn tabla(&self, o: &mut Vec<Crtez>, i: usize) {
         let (op, Some(z)) = (&OPISI[i], self.z()) else { return };
         if self.krupno {
-            return self.tabla_krupno(o, op, z, NAJMANJE.get(i).copied().filter(|n| *n > 0));
+            return self.tabla_krupno(o, op, z, z.najmanje());
         }
         natpis(o, op.ime, 36.0, 26.0, 25.0, CRV);
         let nad = self.nad_ciljem();
@@ -625,8 +647,8 @@ impl Igraonica {
         };
         red(op.mera.ime(), op.mera.pisi(z.rezultat()), 58.0);
         red("Rekord", self.liste.najbolji(op.kljuc).map_or("–".into(), |r| op.mera.pisi(r)), 95.0);
-        if NAJMANJE.get(i).is_some_and(|n| *n > 0) {
-            red("Najmanje", NAJMANJE[i].to_string(), 132.0);
+        if let Some(n) = z.najmanje() {
+            red("Najmanje", n.to_string(), 132.0);
         }
         dugme(o, ISPOCETKA, "Ispočetka", "ZEL");
         dugme(o, LISTA, "Lista", "ZUT");
@@ -670,7 +692,7 @@ impl Igraonica {
         }
     }
 }
-fn ime_ikone(k: usize) -> String {
+pub fn ime_ikone(k: usize) -> String {
     crate::mini::OZNAKA.get(k).map_or_else(|| format!("MI{}_IKONA", k + 1), |o| format!("MI{o:02}_IKONA"))
 }
 /// Prozorcic sa listom i dugmetom "U redu".
@@ -741,16 +763,20 @@ mod testovi {
         let (x, y) = tacka(&g, 0);
         assert_eq!(g.klik(x, y), Ishod::Izbor);
         let kula = |k: usize| (TABLA.x + TABLA.k * [100.0, 262.0, 430.0][k], TABLA.y + TABLA.k * [220.0, 160.0, 220.0][k]);
-        fn prenesi(n: usize, a: usize, b: usize, o: &mut Vec<usize>) {
-            if n > 0 {
-                let c = 3 - a - b;
-                prenesi(n - 1, a, c, o);
-                o.extend([a, b]);
-                prenesi(n - 1, c, b, o);
+        // svaki kotur prvo skloni sve manje sa puta, pa ode pravo na desni stub
+        fn na(s: &mut [usize], n: usize, ka: usize, o: &mut Vec<usize>) {
+            if n == 0 || s[n - 1] == ka {
+                return if n > 0 { na(s, n - 1, ka, o) };
             }
+            na(s, n - 1, 3 - s[n - 1] - ka, o);
+            o.extend([s[n - 1], ka]);
+            s[n - 1] = ka;
+            na(s, n - 1, ka, o);
         }
+        let mut raspored = Mini::default();
+        raspored.otvori_slucajno(0, g.seme >> 20);
         let mut p = vec![];
-        prenesi(5, 0, 2, &mut p);
+        na(&mut raspored.s.iter().map(|x| *x as usize).collect::<Vec<_>>(), 5, 2, &mut p);
         for (n, k) in p.iter().enumerate() {
             let (x, y) = kula(*k);
             assert!(g.klikabilno(x, y));

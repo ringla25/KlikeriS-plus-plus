@@ -1,6 +1,7 @@
 //! Ono sto svaka mini igra ume. Zadatak ne zna ni za ekran ni za zvuk ni za igraca: prima klik na svojoj tabli
 //! od 525x300 i kaze sta se desilo, pa isti zadatak moze da stoji u meniju, iza broja u igri vise igraca ili preko mreze.
 use crate::igra::{Crtez, Taster};
+use crate::komande::{Komande, K};
 use crate::ploca::Mesto;
 
 pub const SIRINA: f32 = 525.0;
@@ -25,6 +26,10 @@ pub trait Zadatak {
     fn moze(&self, x: f32, y: f32) -> bool;
     fn taster(&mut self, _t: Taster) -> Ishod {
         Ishod::Nista
+    }
+    /// Sta strelice i OK na daljinskom sada rade; Nazad dodaje okruzenje.
+    fn komande(&self) -> Komande {
+        vec![(K::Strelice, "biraj"), (K::Ok, "potvrdi")]
     }
     /// Odgovor se kuca, pa na telefonu treba tastatura.
     fn trazi_tekst(&self) -> bool {
@@ -58,6 +63,18 @@ pub trait Zadatak {
         None
     }
     fn scena(&self, o: &mut Vec<Crtez>, m: &Mesto);
+    /// Sta je bilo tacno, kad to na samoj tabli nema gde da pise.
+    fn tacno_je(&self) -> Option<String> {
+        None
+    }
+    /// Zadaci iz kviza stoje na svojoj originalnoj tabli, preko celog panela od 518x390 i trake ispod njega.
+    fn puna(&self) -> bool {
+        false
+    }
+    /// Najmanji moguci broj poteza za ovaj raspored, ako se zna.
+    fn najmanje(&self) -> Option<u32> {
+        None
+    }
     /// Crta kako treba da izgleda reseno; false ako zadatak nema sliku cilja.
     fn cilj(&self, _o: &mut Vec<Crtez>, _m: &Mesto) -> bool {
         false

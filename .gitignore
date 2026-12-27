@@ -6,3 +6,10 @@ data/*
 *.apk
 __pycache__/
 tests/kefalo.txt
+# sa diskova drugih igara (Imas li kefalo, Gasine avanture...): ostaje na tvom racunaru
+data/nova/img/KP_*
+data/nova/img/N2_P1[1-5]_*
+data/nova/img/N2_POK1[1-5].png
+data/nova/img/PAR_1[3-9].png
+data/nova/img/PAR_[23][0-9].png
+data/nova/zvuk/SFX2[4-8].kla

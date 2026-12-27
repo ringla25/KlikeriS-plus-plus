@@ -1,0 +1,74 @@
+bot|Koje je najveće drvo na svetu?|sekvoja|platan|javor|Džinovske sekvoje u Kaliforniji visoke su i preko 80 metara.
+bot|Šta je zimzeleno drveće?|drveće koje je zimi zeleno|drveće kome opada lišće|samo mlado drveće|Zimzelenom drveću lišće ne opada pred zimu.
+bot|Koje drvo može najduže da živi?|bor|palma|breza|Neki borovi u Kaliforniji stari su skoro pet hiljada godina.
+bot|Od koje biljke se pravi čokolada?|od kakaoa|od kafe|od kokosa|Najviše kakaoa raste u zapadnoj Africi.
+bot|Koja biljka daje mleko?|kokos|orah|kesten|Kokosovo mleko se pravi od belog jezgra ploda.
+bot|Koji plod ljudi obično ne jedu?|žir|kokos|orah|Žir je hrana za veverice i divlje svinje.
+bot|Kako se zove čuvena prašuma na planini Maglić?|Perućica|Vrućica|Pečurica|Deo je nacionalnog parka Sutjeska.
+bot|Koju biljku pande najviše vole da jedu?|bambus|bananu|eukaliptus|Panda dnevno pojede i preko deset kilograma bambusa.
+bot|Koji od ovih cvetova raste u vodi?|lokvanj|ruža|hrizantema|Listovi lokvanja plutaju na površini vode.
+bot|Ko je prvi doneo krompir u Srbiju?|Dositej Obradović|Vuk Karadžić|Karađorđe|Dositej je bio pisac, prosvetitelj i veliki putnik.
+bot|Pronađi uljeza među povrćem!|paradajz|kelj|kupus|Kelju i kupusu jedemo list, a paradajzu plod.
+bot|Od koje biljke se pravi guma?|od kaučuka|od karfiola|od kukuruza|Danas se pravi i veštački kaučuk.
+bot|Koje voće ne spada u južno?|jabuka|kivi|limun|Južno voće raste samo u toplim krajevima.
+bot|Može da bude beli i crni, mlad i star. Šta je to?|luk|paradajz|karfiol|Zdrav je, ali posle njega treba oprati zube!
+bot|Koje je drugo ime za šargarepu?|mrkva|rotkva|blitva|Mrkva je bogata materijom od koje nastaje vitamin A.
+geo|Koja je planina najviša na svetu?|Mont Everest|Mon Blan|Akonkagva|Visoka je 8.849 metara, na granici Nepala i Tibeta.
+geo|Koja je reka najduža na svetu?|Nil|Amazon|Volga|Nil je dug oko 6.650 kilometara i uliva se u Sredozemno more.
+geo|Koliko ima kontinenata na našoj planeti?|sedam|šest|osam|Evropa, Azija, Afrika, dve Amerike, Australija i Antarktik.
+geo|Kakvo je Kaspijsko more?|ogromno slano jezero|pravo more|ogromno slatko jezero|To je najveće jezero na svetu.
+geo|Koje mesto je najhladnije na planeti?|Antarktik|Severni pol|Sibir|Tamo je izmereno preko 89 stepeni ispod nule.
+geo|Koji okean je najveći?|Tihi okean|Atlantski okean|Indijski okean|Zauzima oko trećine Zemljine površine.
+geo|Gde se nalazi pustinja Sahara?|u Africi|u Aziji|u Americi|Najveća je vrela pustinja na svetu.
+geo|Koja je najveća tropska šuma na Zemlji?|Amazonska|Kongoanska|Indonežanska|Najveći deo te šume je u Brazilu.
+geo|Koji od ovih gradova ima najviše stanovnika?|Tokio|London|Pariz|Sa okolinom ima preko 30 miliona ljudi.
+geo|Šta je to Sunčev sistem?|Sunce i sve što kruži oko njega|uređaj za osmatranje|sistem za grejanje|Sunce čini 99,8 odsto njegove mase.
+geo|Koliko planeta ima u Sunčevom sistemu?|osam|devet|dvanaest|Pluton je od 2006. godine patuljasta planeta.
+geo|Koja planeta prilazi najbliže Zemlji?|Venera|Mars|Jupiter|Priđe nam na oko 40 miliona kilometara.
+geo|Koja planeta je najbliža Suncu?|Merkur|Mars|Uran|Udaljen je oko 58 miliona kilometara od Sunca.
+geo|Šta su to prirodni sateliti?|nebeska tela koja kruže oko planeta|letilice|svemirski brodovi|Zemljin jedini prirodni satelit je Mesec.
+geo|Ko je prvi kročio na Mesec?|Nil Armstrong|Jurij Gagarin|Kristofer Kolumbo|Bilo je to u julu 1969. godine.
+koje|Kako se zvao prijatelj Robinzona Krusoa sa pustog ostrva?|Petko|Roko|Joko|Robinzon ga je nazvao po danu kada ga je spasao.
+koje|Ko je bio pravi kapetan Kuk?|slavni moreplovac|slavni osvajač Indije|slavni engleski pilot|Džems Kuk je istraživao Tihi okean i Australiju.
+koje|Ko od navedenih nije bio vitez?|Robin Hud|Lanselot|Ajvanho|Robin Hud je bio odmetnik koji je štitio siromašne.
+koje|Koji španski vitez je opevan zbog borbe sa Mavrima?|El Sid|Don Kihot|El Toro|Pravo ime mu je bilo Rodrigo Dijaz od Bivara.
+koje|Ko nije pripadao družini Robina Huda?|Rin Tin Tin|Mali Džon|brat Tak|Rin Tin Tin je pas, junak filmova i stripa.
+koje|Oko čega je kralj Artur okupljao svoje vitezove?|oko okruglog stola|oko okruglog bunara|oko ogromnog bureta|Za okruglim stolom niko ne sedi na čelu.
+koje|Kako su se zvala čuvena tri musketara?|Atos, Portos i Aramis|Tasos, Portos i Amos|Amos, Vamos i Artos|Njihov prijatelj bio je D'Artanjan.
+koje|Kako se zvao mač kralja Artura?|Ekskalibur|Narsil|Žalobnik|Artur ga je dobio od Gospe od Jezera.
+koje|Koje je pravo ime Supermena?|Klark Kent|Brus Vejn|Kit Voker|Brus Vejn je Betmen, a Kit Voker je Fantom.
+koje|Kako se zove glavni junak Knjige o džungli?|Mogli|Rogli|Kogli|Knjigu je napisao Radjard Kipling.
+koje|Koji junaci nisu par iz istih crtaća?|Pera Detlić i Duško Dugouško|Tom i Džeri|Koja i Mlata|Pera i Duško imaju svako svoje crtaće.
+koje|Do kog kontinenta je Kristofer Kolumbo doplovio 1492?|do Amerike|do Australije|do Afrike|Mislio je da je stigao u Indiju.
+koje|U koju zemlju je putovao Marko Polo?|u Kinu|u Ameriku|u Australiju|Pošao je iz Venecije, a put je opisao u knjizi.
+mito|Odisej je bio kralj:|Itake|Troje|Atine|Kući se vratio tek posle dvadeset godina.
+mito|Koju princezu je oteo trojanski princ Paris?|Jelenu|Mariju|Jovanu|Zbog lepe Jelene je počeo Trojanski rat.
+mito|Ko je bio najhrabriji grčki junak u Trojanskom ratu?|Ahil|Hektor|Hanibal|Jedino ranjivo mesto bila mu je peta.
+mito|Bog vina i veselja u staroj Grčkoj zvao se:|Dionis|Apolon|Hefest|Rimljani su ga zvali Bahus.
+mito|Polubog koji je bio simbol snage zvao se:|Herkul|Ajaks|Paris|Poznat je po dvanaest teških zadataka.
+mito|Kentauri su bili pola ljudi, a pola:|konji|lavovi|ptice|Najmudriji među njima bio je Hiron.
+mito|U grčkim mitovima sirene su bile pola žene, a pola:|ptice|zmije|zečevi|Svojom pesmom su mamile moreplovce.
+mito|Ko je zauvek gurao kamen uz brdo?|Sizif|Zevs|Jason|Zato se uzaludan trud zove Sizifov posao.
+mito|Kako se zvala planina na kojoj su živeli bogovi?|Olimp|Partenon|Dor|Olimp je i danas najviša planina u Grčkoj.
+mito|Kako se zvalo čudovište iz lavirinta na Kritu?|Minotaur|Kentaur|Himera|Imao je ljudsko telo i glavu bika, a pobedio ga je Tezej.
+mito|Ko je bio vrhovni bog starih Grka?|Zevs|Mars|Posejdon|Vladao je nebom, a oružje su mu bile munje.
+mito|Ko je bio Ikar?|mladić sa krilima od voska|spartanski kralj|bog sunca|Poleteo je previsoko i sunce mu je istopilo krila.
+mito|Ko su bile Amazonke?|žene ratnice|stanovnice Brazila|lepotice sa Olimpa|Bile su čuvene po jahanju i streljaštvu.
+mito|Šta su Scila i Haribda?|čudovišta sa dve strane moreuza|dve ptice|dve boginje mudrosti|Između njih je morao da prođe Odisejev brod.
+mito|Ko su muze?|zaštitnice umetnosti|morske alge|sluškinje boga rata|Bilo ih je devet, svaka za svoju umetnost.
+zoo|Koja je najbrža kopnena životinja?|gepard|leopard|ruski hrt|Trči brže od 100 kilometara na čas, ali kratko.
+zoo|Ko je najbrži plivač među ovim pticama?|pingvin|gnjurac|vodomar|Papuanski pingvin roni brzinom do 35 km na čas.
+zoo|Ko je najbrži plivač među ovim sisarima?|orka|foka|vidra|Orka može da pliva preko 50 kilometara na čas.
+zoo|Koji od ovih insekata najbrže leti?|vilin konjic|bubašvaba|moljac|Vilin konjic može da leti i unazad.
+zoo|Koje od ovih riba su najbrže?|sabljarke|ajkule|tune|Njihov dugački kljun lako seče vodu.
+zoo|Koja ptica je najbrža trkačica?|noj|kivi|emu|Noj trči oko 70 kilometara na čas.
+zoo|Koja ptica je najbrža kad se obrušava?|sivi soko|orao|lastavica|U poniranju prelazi i 300 kilometara na čas.
+zoo|Koja od ovih mačaka je najveća?|tigar|lav|panter|Najveći tigrovi teže oko 300 kilograma.
+zoo|Mogu li pingvini i beli medvedi da se sretnu u prirodi?|ne, žive na suprotnim krajevima sveta|da, na Južnom polu|da, na Severnom polu|Beli medvedi su na severu, a pingvini na jugu.
+zoo|Kako se zove put od gusenice do leptira?|metamorfoza|pretvaranje|mimikrija|Između gusenice i leptira je lutka.
+zoo|Kako se zove osobina da se životinja prikrije bojom?|mimikrija|mimoza|metamorfoza|Tako se kriju hobotnice i mnogi insekti.
+zoo|Koja životinja je ovde uljez?|konj|divlja svinja|jelen|Konj ima kopita, a jelen i svinja papke.
+zoo|Koja životinja ne živi u Australiji?|kivi|kengur|koala|Kivi je ptica sa Novog Zelanda.
+zoo|Koja od ovih ptica nije selica?|svraka|roda|divlja guska|Svraka i zimu provodi kod nas.
+zoo|Koja od ovih riba ne živi u moru?|smuđ|tuna|skuša|Smuđ živi u rekama i jezerima.
+zoo|Koji od ovih dinosaurusa je jeo meso?|tiranosaurus|brontosaurus|triceratops|Bio je dugačak oko dvanaest metara.

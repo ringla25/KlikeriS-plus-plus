@@ -2,11 +2,12 @@
 //! svode tacno na velicinu ekrana, pa se crtaju piksel na piksel i ostaju ostre.
 use crate::sdl::*;
 use klikeri::boje::Boje;
-use klikeri::crt::Crt;
+use klikeri::crt::{self, Crt};
 use klikeri::igra::{Crtez, Nacin, Pismo};
 use klikeri::slova;
 use klikeri::png;
-use klikeri::disk::{Film, Izvori};
+use klikeri::disk::Izvori;
+use klikeri::projektor::{Gladan, Obrada, Projektor, Stanje};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{channel, Receiver};
@@ -42,8 +43,17 @@ pub struct Platno {
     spica: bool,
     okolina: Option<Tekstura>,
     stize: Option<Receiver<Gotova>>,
-    video: Option<Film>,
-    kadar: usize,
+    video: Option<Projektor>,
+    gladan: Gladan,
+    /// slab uredjaj: stari televizor crta kartica, a ne procesor
+    pub brzo: bool,
+    /// vrsta starog televizora, da snimak odmah dobije pravo svetlo
+    pub crt: u8,
+    /// velicina, vrsta, maska, sum i njegova jacina, jacina druge slike
+    maska: Option<((i32, i32, u8), Tekstura, Option<(Tekstura, f32)>, f32)>,
+    slucajan: u32,
+    /// koliko je u proseku trajao racun jedne slike starog televizora
+    trajanje: f32,
     ekran_v: Option<(Tekstura, bool)>,
     /// slika starog televizora: racun, tekstura i trenutak poslednjeg crtanja
     staklo: Option<(Crt, Tekstura, Instant)>,
@@ -211,7 +221,12 @@ impl Platno {
             okolina: None,
             stize: None,
             video: None,
-            kadar: 0,
+            gladan: Gladan::default(),
+            brzo: false,
+            crt: 0,
+            maska: None,
+            slucajan: 1,
+            trajanje: 0.0,
             ekran_v: None,
             staklo: None,
             sirov: Default::default(),
@@ -275,6 +290,7 @@ impl Platno {
         self.preko = None;
         self.ekran_v = None;
         self.staklo = None;
+        self.maska = None;
     }
     /// Zajednicke slike se pripremaju u pozadini, najvece prve, da kasnije nista ne zastane.
     fn pripremi_unapred(&mut self) {
@@ -289,9 +305,18 @@ impl Platno {
         imena.sort();
         let red = std::sync::Arc::new(std::sync::Mutex::new(imena));
         let (salje, prima) = channel();
-        for _ in 0..4 {
+        let niti = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 4);
+        for _ in 0..niti {
+            let gladan = self.gladan.clone();
             let (red, salje, iz, boje, k, n, g) = (red.clone(), salje.clone(), self.iz.clone(), self.boje, (self.tex_kx, self.tex_ky), self.uv, self.grafika);
             std::thread::spawn(move || loop {
+                // snimak ima prednost; ipak, ni slike ne smeju da cekaju doveka
+                for _ in 0..40 {
+                    if !gladan.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
                 let Some((_, ime)) = red.lock().unwrap().pop() else { break };
                 if let Some(g) = pripremi(&iz, &boje, &ime, k, n, g) {
                     if salje.send(g).is_err() {
@@ -331,60 +356,39 @@ impl Platno {
     // ------------------------------------------------------------ video
 
     pub fn otvori_snimak(&mut self, ime: &str) {
-        self.video = self.iz.film(ime, self.grafika);
+        let (svetlo, zasicenje) = if self.brzo { crt::dodatak(self.crt) } else { (1.0, 1.0) };
+        self.video = Some(Projektor::pusti(self.iz.clone(), ime.into(), self.grafika, Obrada { boje: self.boje, svetlo, zasicenje }, self.gladan.clone()));
         let spica = ime.ends_with("INTRO");
         if spica != self.spica {
             self.staklo = None;
         }
         self.spica = spica;
-        self.kadar = 0;
-        if self.video.is_none() {
-            self.ekran_v = None;
-            self.sirov.1 = 0;
-            eprintln!("nema snimka {ime}");
-        }
     }
     pub fn stani_snimak(&mut self) {
         self.video = None;
     }
-    /// Dekodira do kadra koji odgovara proteklom vremenu.
+    /// Uzima kadar koji odgovara proteklom vremenu, ako je stigao.
     fn osvezi_snimak(&mut self, e: &Ekran, proslo: f64) {
-        let Some(v) = &mut self.video else { return };
-        let (w, h, fps, kadrova) = v.mere();
-        let treba = ((proslo * fps as f64) as usize + 1).min(kadrova);
-        if self.kadar >= treba {
-            return;
-        }
-        let mut novi = None;
-        while self.kadar < treba {
-            novi = v.sledeci();
-            self.kadar += 1;
-            if novi.is_none() {
-                self.kadar = usize::MAX;
-                break;
-            }
-            if self.kadar < treba {
-                novi = None;
-            }
-        }
-        let Some(k) = novi else { return };
-        let mut p = k.p.clone();
-        self.boje.kadar(&mut p, w, h);
-        if self.ekran_v.as_ref().is_none_or(|t| (t.0.w, t.0.h) != (w, h)) {
-            self.ekran_v = e.video(w, h).map(|t| (t, false));
+        let k = match self.video.as_mut().map(|v| v.kadar(proslo)) {
+            Some(Ok(k)) => k,
+            Some(Err(Stanje::Kraj)) => return self.video = None,
+            _ => return,
+        };
+        if self.ekran_v.as_ref().is_none_or(|t| (t.0.w, t.0.h) != (k.w, k.h)) {
+            self.ekran_v = e.video(k.w, k.h).map(|t| (t, false));
         }
         if let Some((t, ima)) = &mut self.ekran_v {
-            e.kadar(t, &p);
+            e.kadar(t, &k.p);
             *ima = true;
-            self.sirov.0 = p;
-            (self.sirov.1, self.sirov.2, self.nov_kadar) = (w, h, true);
+            self.sirov = (k.p, k.w, k.h);
+            self.nov_kadar = true;
         }
     }
 
     // ------------------------------------------------------------ scena
 
     pub fn crtaj(&mut self, e: &Ekran, scena: &[Crtez], proslo: f64) {
-        self.primi_gotove(e, 3);
+        self.primi_gotove(e, if self.video.is_some() { 1 } else { 3 });
         self.osvezi_snimak(e, proslo);
         e.ocisti();
         self.crtaj_okolinu(e, scena.len() > 2);
@@ -493,6 +497,9 @@ impl Platno {
         if self.spica != spica || !matches!(self.ekran_v, Some((_, true))) || self.sirov.1 == 0 || gde.w < 8.0 || gde.h < 8.0 {
             return;
         }
+        if self.brzo {
+            return self.brzo_staklo(e, gde, j);
+        }
         // iznad 1080 redova oko ne vidi razliku, a racun bi trajao predugo
         let deli = (gde.h / 1080.0).ceil().max(1.0);
         let (w, h) = ((gde.w / deli) as usize, (gde.h / deli) as usize);
@@ -503,12 +510,49 @@ impl Platno {
         }
         if let Some((c, t, kada)) = &mut self.staklo {
             if self.nov_kadar || !spica && Crt::treperi(j) && kada.elapsed() > Duration::from_millis(66) {
-                let (p, sw, sh) = &self.sirov;
+                let ((p, sw, sh), poceo) = (&self.sirov, Instant::now());
                 e.osvezi(t, c.kadar(p, *sw, *sh));
+                self.trajanje += (poceo.elapsed().as_secs_f32() - self.trajanje) * 0.1;
                 (self.nov_kadar, *kada) = (false, Instant::now());
             }
             e.crtaj(t, None, gde);
         }
+        // racunar koji ne stize da racuna sliku prelazi na laksi nacin
+        self.brzo |= self.trajanje > 0.028;
+    }
+    fn brzo_staklo(&mut self, e: &Ekran, gde: Okvir, j: u8) {
+        let kljuc = (gde.w as i32, gde.h as i32, j);
+        if self.maska.as_ref().is_none_or(|m| m.0 != kljuc) {
+            let (w, h) = (gde.w as usize, gde.h as usize);
+            let m = crt::maska(j, w, h, e.velicina().1 as usize);
+            let sum = (m.sum > 0.0).then(|| {
+                // sivo zrno sa providnoscu; svake slike se uzme drugi isecak
+                let px: Vec<u8> = (0..256 * 256)
+                    .flat_map(|_| {
+                        self.slucajan = self.slucajan.wrapping_mul(1664525).wrapping_add(1013904223);
+                        let a = (self.slucajan >> 24) as u8;
+                        if self.slucajan & 0x8000 > 0 { [a / 2; 4] } else { [0, 0, 0, a / 2] }
+                    })
+                    .collect();
+                e.slika(256, 256, &px).map(|t| (t, (m.sum * 5.0).min(0.4)))
+            });
+            self.maska = e.slika_mnozi(w, h, &m.px).map(|t| (kljuc, t, sum.flatten(), m.duh));
+        }
+        let (Some((_, m, sum, duh)), Some((v, _))) = (&self.maska, &self.ekran_v) else { return };
+        e.crtaj(v, None, gde);
+        if *duh > 0.0 {
+            let d = (gde.w / 28.0).round();
+            e.providnost_snimka(v, *duh);
+            e.crtaj(v, Some(Okvir { x: 0.0, y: 0.0, w: v.w as f32 * 27.0 / 28.0, h: v.h as f32 }), Okvir { x: gde.x + d, w: gde.w - d, ..gde });
+            e.providnost_snimka(v, 1.0);
+        }
+        if let Some((s, jacina)) = sum {
+            self.slucajan = self.slucajan.wrapping_mul(1664525).wrapping_add(1013904223);
+            let (a, b) = ((self.slucajan >> 16) % 96, (self.slucajan >> 24) % 96);
+            e.providnost(s, *jacina);
+            e.crtaj(s, Some(Okvir { x: a as f32, y: b as f32, w: 160.0, h: 120.0 }), gde);
+        }
+        e.crtaj(m, None, gde);
     }
     #[allow(clippy::too_many_arguments)]
     fn tekst(&mut self, e: &Ekran, s: &str, x: f32, y: f32, v: f32, boja: [u8; 3], p: &Slova, sirina: f32) {

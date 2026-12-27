@@ -1,0 +1,85 @@
+1|1|4|Crvenkapa|Snežana|Pepeljuga|Hajdi
+1|2|1|Ždralov|Alov|Šarov|Pomijar
+1|2|2|grao|teget|drak|frak
+1|2|3|stara igra|mali jelen|prsluk|velika buba
+1|2|5|Amigo|Gringo|Fratelo|Maćedo
+1|2|6|pesnik|novinar|muzičar|snimatelj žurnala
+1|2|9|švargla|šunka|čvarci|kulen
+1|2|10|Manufaktura|Akupunktura|Nomenklatura|Signatura
+1|5|2|šalitra|gumisan|kaučuk|baobab
+1|5|4|ribe|kornjače|zmije|gliste
+1|5|5|Sunca|Meseca|Marsa|Jupitera
+1|5|7|pobeda ili smrt|važno je učestvovati|brže, više, snažnije|važno je pobediti
+1|5|8|Majkl Džekson|Džon Stokton|Medžik Džonson|Šakil O'Nil
+1|5|9|prilagodljivost|mimikrija|multistalnost|bilaktilnost
+1|5|10|Guči|Lučanima|Požarevcu|Negotinu
+1|6|2|Moskve|Pariza|Londona|Vaterloa
+1|6|3|žuta i plava|plava i zelena|crvena i zelena|zelena i žuta
+1|6|4|Jan Djuri|Jan Kertis|Aleksandar Bel|Aleksandar Fleming
+1|6|5|Blatno|Balaton|Blaton|Bajkalsko
+1|6|6|Nikola Tesla|Luj Paster|Džems Vat|Alfred Nobel
+1|6|8|Finska|Danska|Norveška|Švedska
+1|6|11|Kilimandžaro|Zambezi|Ankonagva|Kinšansa
+1|6|14|Afriku i Aziju|Evropu i Afriku|Aziju i Ameriku|Afriku i Ameriku
+1|6|17|Starac Fočo|Šćepan Mali|Filip Višnjić|Jovan Skerlić
+1|7|2|Jerihon|Jerusalim|Islamabad|Aleksandrija
+1|7|4|Molibden|Živa|Volfram|Cezijum
+4|1|2|okretna igra|stara religija|vrsta talasa|otrovna buba
+4|1|3|Crvenkapa|Pepeljuga|Hajdi|Beti Blu
+4|1|4|Franko Nero|Taško Načić|Nikola Simić|Jovanča Micić
+4|3|1|nipon|ipon|žipon|sifon
+4|3|2|vrsta ptice|bolest oka|deo puške|duvački instrument
+4|3|5|kladuša|medenica|vabilica|sojenica
+4|3|6|zmija|škorpija|ajkula|gušter
+4|3|7|ptice|kolača|kartaške igre|plesa
+4|3|9|tarabuk|talabas|lupkanjete|kastanjete
+4|3|10|Barselona|Rio de Ženairo|Sao Paolo|San Francisko
+4|3|11|Štejmar|Šmajser|Štimer|Šlaufer
+4|3|13|operu|zatvor|muzičku školu|školu za konzervatore
+4|4|8|340000 km/s|340 km/s|340 m/s|340 mm/s
+4|5|1|fijaker|karuce|čeze|rikša
+4|5|3|plafonjerke|stalaktiti|stalagniti|stafilokoke
+4|5|5|telefon|štampariju|kameru|automobil
+4|5|6|moler|skriptor|skriptar|notar
+4|5|7|Darko Bajić|Raša Andrić|Emir Kusturica|Stiven Spilberg
+4|5|10|Atlantida|Zelena polja|Bulevar cveća|Jelisejska polja
+4|5|11|metafizičari|metahemičari|alhemičari|alfizičari
+4|6|2|violinista|pijanista|orguljaš|rok kritičar
+4|6|3|Tutankamon|Keops|Neon|Ksenon
+4|6|5|Korzika|Krit|Sardinija|Sveta Jelena
+4|6|7|Nikola Kopernik|Đordano Bruno|Tales iz Mileta|Filipe Inzagi
+4|6|8|Stivenson|Vat|Mor|Fulton
+4|6|9|Malezije|Singapura|Tajlanda|Burme
+4|6|10|Krnjača|Sremčica|Vrčin|Vinča
+4|6|13|Laza Paču|Aleksa Žunjić|Alkibijad Nuša|Filota Fila
+4|7|2|Alija|Bajazit|Murat|Hidajet
+4|8|2|Ateolog|Šizmatik|Azilant|Disident
+4|8|4|Temeljci|Grobljanci|Stećci|Marcipani
+1|1|13|Crvenkapa|Hajdi|Alisa|Palčica
+1|2|15|pekmez|ajvar|kečap|senf
+1|2|17|heklanje|tkanje|pletenje|kuvanje
+1|2|18|od pirinča|od kukuruza|od pšenice|od kokosa
+1|5|19|insekte|ptice|gljive|zvezde
+1|5|21|aikido|sumo|karate|džudo
+1|6|19|Dunav|Volga|Rajna|Sava
+1|6|21|Mon Blan|Kilimandžaro|Olimp|Mont Everest
+1|6|23|Vuk Karadžić|Jovan Dučić|Njegoš|B. Radičević
+1|7|15|šećer|kreda|kuhinjska so|soda
+1|7|19|torpedo|ledeni breg|vulkan|kit
+4|1|12|Džekila|Frankenštajna|Votsona|Dulitla
+4|3|14|duvački|gudački|udarački|kuhinjski
+4|3|16|oboa|pikolo|fagot|trombon
+4|3|17|klavir|harfa|orgulje|violina
+4|5|13|Morzeovo|Brajevo|klinasto|ljubavno
+4|5|14|vulkan|gejzir|krater|vodopad
+4|5|17|toplotu|vetar|zemljotres|buku
+4|6|14|Sidnej|Melburn|Kanbera|Pert
+4|6|15|Mone|Rembrant|Van Gog|Gogen
+4|6|18|Savicka|Tereškova|Gagarina|Rajd
+4|7|14|Stounhendž|kamen iz Rozete|kamen mudrosti|bubrežni kamen
+4|8|11|barometar|hronometar|anemometar|manometar
+1|3|23|smeh|san|bes|strah
+1|3|24|miris|boja|zvuk|ukus
+1|8|23|gleda|upada|pljuje|peva
+1|8|24|simetrija|apatija|alergija|empatija
+4|8|16|sipam vodu|duvam|poklopim tiganj|mašem krpom

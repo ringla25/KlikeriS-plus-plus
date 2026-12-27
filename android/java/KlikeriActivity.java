@@ -2,6 +2,9 @@ package rs.klikeri.plusplus;
 
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.app.UiModeManager;
+import android.content.Context;
+import android.content.res.Configuration;
 
 import org.libsdl.app.SDLActivity;
 
@@ -9,12 +12,22 @@ import org.libsdl.app.SDLActivity;
 public class KlikeriActivity extends SDLActivity {
     /** Isti broj je u src/sdl.rs (polozaj). */
     private static final int POLOZAJ = 0x8001;
-    /** 0 kako korisnik drzi telefon, 1 polozeno, 2 uspravno */
+    /** 0 kako korisnik drzi telefon, 1 polozeno, 2 uspravno, 3 kako je podesen telefon */
     private int polozaj = 0;
+
+    /** Isti paket radi i na telefonu i na televizoru; jeftine kutije nemaju uvek "leanback", pa se gleda i ekran na dodir. */
+    private boolean televizor() {
+        PackageManager p = getPackageManager();
+        UiModeManager u = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+        return p.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || p.hasSystemFeature("android.hardware.type.television")
+            || u != null && u.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION
+            || !p.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !p.hasSystemFeature("android.hardware.type.pc");
+    }
 
     @Override
     protected String[] getArguments() {
-        return new String[] {"--podaci", getPackageCodePath(), "--cuvanje", getFilesDir().getPath()};
+        String p = getPackageCodePath(), c = getFilesDir().getPath();
+        return televizor() ? new String[] {"--podaci", p, "--cuvanje", c, "--tv"} : new String[] {"--podaci", p, "--cuvanje", c, "--telefon"};
     }
 
     @Override
@@ -34,9 +47,10 @@ public class KlikeriActivity extends SDLActivity {
     }
 
     private void okreni() {
-        boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
-        setRequestedOrientation(tv || polozaj == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : polozaj == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        // FULL_SENSOR okrece i kad je okretanje u telefonu zakljucano; 3 postuje to zakljucavanje
+        setRequestedOrientation(televizor() || polozaj == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : polozaj == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            : polozaj == 3 ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
     }
 
     /** Sledece pokretanje dobija nov proces, a ne ostatke prethodnog. */

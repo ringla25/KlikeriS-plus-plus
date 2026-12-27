@@ -3,9 +3,10 @@
 //! pa poruke jednog dana mogu da putuju i preko mreze.
 use crate::igra::{Katalog, Taster};
 use crate::igraonica::{napravi, BROJ, OPISI};
-use crate::pitalice::{DaNe, Slozi, Upit};
+use crate::pitalice::{DaNe, Slozi, Upit, U_NIZU};
 use crate::pravila::{za_providan, Pitanje, Slucaj, PROVIDAN};
 use crate::zadatak::{Ishod, Zadatak};
+use std::collections::BTreeSet;
 
 pub const IGRACA: usize = 5;
 pub const DUZINA: usize = 10;
@@ -19,7 +20,7 @@ pub enum Poruka {
     /// potvrda: pocni, dalje, prihvati
     Dalje,
     Polje(usize),
-    /// klik i taster u samom zadatku, u merama table 525x300
+    /// klik i taster u samom zadatku, u merama table 525x300 (ili panela, ako je tabla puna)
     Klik(f32, f32),
     Taster(Taster),
     Odustani,
@@ -147,6 +148,27 @@ impl Mreza {
     }
 }
 
+/// Sta sve moze da stoji iza broja osim mini igara: kljuc, ime i koliko cesto dolazi (od sto).
+pub const IZ_KVIZA: [(&str, &str, usize); 4] = [("pitanja", "Pitanja iz kviza", 36), ("mozgalice", "Mozgalice", 8), ("dane", "Da ili ne", 10), ("slagalica", "Slagalica", 5)];
+const MINI: usize = 41;
+/// Izvlaci bez ponavljanja dok ima, pa kad se potrosi, mesa sve iz pocetka.
+struct Spil<T> {
+    svi: Vec<T>,
+    red: Vec<T>,
+}
+impl<T: Clone> Spil<T> {
+    fn novi(svi: Vec<T>) -> Self {
+        Spil { svi, red: vec![] }
+    }
+    fn vuci(&mut self, r: &mut Slucaj) -> T {
+        if self.red.is_empty() {
+            self.red = self.svi.clone();
+            r.promesaj(&mut self.red);
+        }
+        self.red.pop().unwrap()
+    }
+}
+
 pub struct Partija {
     /// vec u izvucenom redosledu
     pub igraci: Vec<Igrac>,
@@ -194,6 +216,8 @@ pub const TEZINA: [(u8, i32, u16); BROJ] = [
     (2, 4, 90), (2, 4, 60), (3, 6, 150), (3, 6, 90), (3, 6, 90), (2, 5, 60), (2, 4, 60), (1, 3, 30), (2, 5, 40), (3, 6, 60),
     (2, 5, 90), (1, 3, 40), (1, 3, 40), (1, 3, 40), (4, 8, 150), (4, 8, 360), (4, 8, 300), (3, 6, 180), (4, 8, 360), (2, 5, 75),
     (2, 5, 60), (2, 4, 50), (3, 6, 70), (3, 6, 45), (3, 6, 75),
+    // pitanja iz Kefala, opste znanje, kineska dama, losi susedi
+    (3, 7, 120), (1, 3, 35), (4, 7, 240), (3, 6, 180),
 ];
 /// Tezina pitanja iz kviza po kategoriji 1..9; cetvrti nivo nosi bod vise.
 fn tezina_pitanja(p: &Pitanje) -> (u8, i32, u16) {
@@ -205,17 +229,13 @@ fn tezina_pitanja(p: &Pitanje) -> (u8, i32, u16) {
     let b = [3, 3, 4, 5, 6, 7, 8, 9, 10][p.kategorija.clamp(1, 9) as usize - 1] + (p.nivo == 4) as i32;
     (g, b.min(10), 20 + 10 * g as u16)
 }
-fn tezina_da_ne(n: usize) -> (u8, i32, u16) {
-    (1 + (n as u8 - 1) / 4, 3 + 7 * (n as i32 - 1) / 19, 6 + 7 * n as u16)
-}
-
 impl Partija {
     /// `duzina` je broj zadataka po igracu. Igraci dolaze redom kojim su upisani, a redosled se izvlaci.
-    pub fn nova(igraci: &[(String, u8)], duzina: usize, seme: u64, kat: &Katalog, pitanja: &[Pitanje]) -> Self {
+    pub fn nova(igraci: &[(String, u8)], duzina: usize, seme: u64, kat: &Katalog, pitanja: &[Pitanje], bez: &BTreeSet<String>) -> Self {
         let mut r = Slucaj::new(seme);
         let mut igraci: Vec<Igrac> = igraci.iter().map(|(ime, boja)| Igrac { ime: ime.clone(), boja: *boja, ..Igrac::default() }).collect();
         r.promesaj(&mut igraci);
-        let polja = Self::izvuci(igraci.len() * duzina, &mut r, kat, pitanja);
+        let polja = Self::izvuci(igraci.len() * duzina, &mut r, kat, pitanja, bez);
         // u najgorem slucaju se osvoje bas svi klikeri, i tada tabla mora da ih primi
         let svega: usize = polja.iter().map(|p| p.klikeri.len()).sum();
         let n = (5..).find(|n| n * n >= svega).unwrap();
@@ -247,33 +267,38 @@ impl Partija {
             r,
         }
     }
-    fn izvuci(koliko: usize, r: &mut Slucaj, kat: &Katalog, pitanja: &[Pitanje]) -> Vec<Zadato> {
-        let mut obicna: Vec<&Pitanje> = pitanja.iter().filter(|p| p.nivo == 1 || p.nivo == 4).collect();
-        let mut peta: Vec<&Pitanje> = pitanja.iter().filter(|p| p.nivo == 5).collect();
-        let mut mini: Vec<usize> = kat.mini.clone();
-        let mut tvrdnje = kat.bumbam.clone();
-        r.promesaj(&mut obicna);
-        r.promesaj(&mut peta);
-        r.promesaj(&mut mini);
-        r.promesaj(&mut tvrdnje);
+    /// `bez` su kljucevi onoga sto igraci ne zele; ako ne ostane nista, igra se sa svim.
+    fn izvuci(koliko: usize, r: &mut Slucaj, kat: &Katalog, pitanja: &[Pitanje], bez: &BTreeSet<String>) -> Vec<Zadato> {
+        let sme = |k: &str| !bez.contains(k);
+        let mut obicna = Spil::novi(pitanja.iter().filter(|p| p.nivo == 1 || p.nivo == 4).collect());
+        let mut peta = Spil::novi(pitanja.iter().filter(|p| p.nivo == 5).collect());
+        let mut mini = Spil::novi(kat.mini.iter().copied().filter(|i| sme(OPISI[*i].kljuc)).collect());
+        let mut tvrdnje = Spil::novi(kat.bumbam.clone());
+        let ima = [!obicna.svi.is_empty(), !peta.svi.is_empty(), tvrdnje.svi.len() >= U_NIZU, kat.mozaika > 0];
+        let mut cesto: Vec<usize> = (0..4).map(|i| if ima[i] && sme(IZ_KVIZA[i].0) { IZ_KVIZA[i].2 } else { 0 }).collect();
+        cesto.push(if mini.svi.is_empty() { 0 } else { MINI });
+        if cesto.iter().sum::<usize>() == 0 {
+            return if bez.is_empty() { vec![] } else { Self::izvuci(koliko, r, kat, pitanja, &BTreeSet::new()) };
+        }
         // boje za igru jednog igraca: podjednako od svake
         let mut kesa: Vec<u8> = vec![];
         (0..koliko)
             .map(|_| {
                 let seme = r.br(1 << 30) as u64;
-                let (vrsta, (k, bodova, vreme), spremno): (_, _, Option<Box<dyn Zadatak>>) = match r.br(100) {
-                    0..12 if !tvrdnje.is_empty() => {
-                        let n = (r.br(20) + 1).min(tvrdnje.len());
-                        (Vrsta::DaNe(n), tezina_da_ne(n), Some(Box::new(DaNe::nova(tvrdnje.split_off(tvrdnje.len() - n)))))
+                let mut x = r.br(cesto.iter().sum());
+                let sta = cesto.iter().position(|c| x < *c || { x -= c; false }).unwrap();
+                let (vrsta, (k, bodova, vreme), spremno): (_, _, Option<Box<dyn Zadatak>>) = match sta {
+                    2 => {
+                        let t = (0..U_NIZU).map(|_| tvrdnje.vuci(r)).collect();
+                        (Vrsta::DaNe(U_NIZU), (4, 10, 60), Some(Box::new(DaNe::nova(t))))
                     }
-                    12..16 if kat.mozaika > 0 => (Vrsta::Slozi, (4, 8, 300), Some(Box::new(Slozi::nova(seme, r.br(kat.mozaika) + 1)))),
-                    16..52 if !mini.is_empty() => {
-                        let i = mini.pop().unwrap();
+                    3 => (Vrsta::Slozi, (4, 8, 300), Some(Box::new(Slozi::nova(seme, r.br(kat.mozaika) + 1)))),
+                    4 => {
+                        let i = mini.vuci(r);
                         (Vrsta::Mini(i), TEZINA[i], None)
                     }
-                    x => {
-                        let iz = if x < 60 && !peta.is_empty() || obicna.is_empty() { &mut peta } else { &mut obicna };
-                        let p = iz.pop().expect("ima dovoljno pitanja");
+                    _ => {
+                        let p = if sta == 1 { &mut peta } else { &mut obicna }.vuci(r);
                         let t = tezina_pitanja(p);
                         (Vrsta::Pitanje(p.nivo), t, Some(Box::new(Upit::nova(p.clone(), kat, t.2 as f32))))
                     }
@@ -622,7 +647,7 @@ impl Partija {
             Vrsta::DaNe(n) => (format!("Da ili ne: {n} u nizu"), "Koje su tvrdnje tačne?", "Odgovaraj redom sa DA ili NE. Svaka pogođena tvrdnja nosi svoj deo. Posle greške sledeći igrač nastavlja dalje i skuplja ostatak. Na tastaturi: D ili Y je da, a N ili X je ne."),
             Vrsta::Slozi => ("Slagalica".into(), "Složi sliku!", "Klikni pločicu pored praznog polja i ona će preći na njega. Rade i strelice."),
             Vrsta::Pitanje(5) => ("Mozgalica".into(), "Izračunaj i upiši odgovor!", "Ima dovoljno vremena, pa pažljivo pročitaj zadatak. Odgovor je broj."),
-            Vrsta::Pitanje(_) => ("Pitanje".into(), "Pogledaj sliku i upiši odgovor!", "Otkucaj odgovor pa pritisni Enter. Slova sa kvačicom možeš da kucaš i bez kvačice. Ako su odgovori ponuđeni, dovoljno je slovo."),
+            Vrsta::Pitanje(_) => ("Pitanje".into(), "Pogledaj sliku i odgovori!", "Ako su odgovori ponuđeni, samo klikni pravi. Ako nisu, otkucaj odgovor i potvrdi ga. Kvačice nisu obavezne."),
         }
     }
 }
@@ -654,7 +679,7 @@ mod testovi {
     /// Partija u kojoj je prvo polje bas zadata mini igra.
     fn sa_mini(n: usize, mini: usize) -> Partija {
         let (k, q) = podaci();
-        let mut p = Partija::nova(&ekipa(n), 3, 5, &k, &q);
+        let mut p = Partija::nova(&ekipa(n), 3, 5, &k, &q, &BTreeSet::new());
         let (kl, b, v) = TEZINA[mini];
         p.polja[0] = Zadato { vrsta: Vrsta::Mini(mini), bodova: b, klikeri: (0..kl).map(|i| i % 5 + 1).collect(), vreme: v as f32, otvoreno: false, resio: None, seme: 1, spremno: None };
         assert!(p.primi(0, &Poruka::Dalje) && p.primi(0, &Poruka::Polje(0)) && p.primi(0, &Poruka::Dalje));
@@ -662,7 +687,7 @@ mod testovi {
     }
     fn sa_da_ne(n: usize, t: &[bool]) -> Partija {
         let (k, q) = podaci();
-        let mut p = Partija::nova(&ekipa(n), 3, 5, &k, &q);
+        let mut p = Partija::nova(&ekipa(n), 3, 5, &k, &q, &BTreeSet::new());
         p.polja[0] = Zadato {
             vrsta: Vrsta::DaNe(t.len()), bodova: 10, klikeri: vec![1, 2, 3, 4, 5], vreme: 100.0, otvoreno: false, resio: None, seme: 1,
             spremno: Some(Box::new(DaNe::nova(t.iter().map(|t| (1, 1, *t)).collect()))),
@@ -800,7 +825,7 @@ mod testovi {
     fn cele_partije_se_ponavljaju() {
         let (k, q) = podaci();
         for (n, d, seme) in [(1, 10, 1), (2, 3, 2), (3, 2, 3), (4, 5, 4), (5, 10, 5), (5, 1, 6), (1, 1, 7), (2, 10, 8)] {
-            let nova = || Partija::nova(&ekipa(n), d, seme, &k, &q);
+            let nova = || Partija::nova(&ekipa(n), d, seme, &k, &q, &BTreeSet::new());
             let (mut p, mut r, mut zapis) = (nova(), Slucaj::new(seme + 100), vec![]);
             assert_eq!(p.polja.len(), n * d);
             while p.faza != Faza::Kraj {
@@ -812,7 +837,7 @@ mod testovi {
                     Faza::Postavlja => Poruka::Stavi(r.br(p.mreza.n), r.br(p.mreza.n)),
                     Faza::Zadatak => match r.br(20) {
                         0 => Poruka::Odustani,
-                        1..9 => Poruka::Klik(r.br(525) as f32, r.br(300) as f32),
+                        1..9 => Poruka::Klik(r.br(525) as f32, r.br(440) as f32),
                         9..12 => Poruka::Taster([Taster::Levo, Taster::Desno, Taster::Potvrda, Taster::Slovo('a')][r.br(4)]),
                         _ => Poruka::Vreme(900),
                     },
@@ -832,6 +857,25 @@ mod testovi {
             assert_eq!((&q2.igraci, &q2.mreza), (&p.igraci, &p.mreza));
             eprintln!("{n} x {d}: tabla {0}x{0}, bodovi {1:?}", p.mreza.n, p.igraci.iter().map(|i| i.bodovi).collect::<Vec<_>>());
         }
+    }
+    /// U partiji sme da bude samo ono sto je ukljuceno, a kad je iskljuceno sve, igra se sa svim.
+    #[test]
+    fn igraci_biraju_sta_dolazi() {
+        let (k, q) = podaci();
+        let sve: Vec<String> = IZ_KVIZA.iter().map(|x| x.0.to_string()).chain(OPISI.iter().map(|o| o.kljuc.to_string())).collect();
+        let vrste = |bez: &BTreeSet<String>| Partija::nova(&ekipa(5), 10, 7, &k, &q, bez).polja.iter().map(|z| z.vrsta.clone()).collect::<Vec<_>>();
+        let i = k.mini[3];
+        let samo = |kljuc: &str| sve.iter().filter(|x| *x != kljuc).cloned().collect::<BTreeSet<_>>();
+        assert!(vrste(&samo(OPISI[i].kljuc)).iter().all(|v| *v == Vrsta::Mini(i)));
+        assert!(vrste(&samo("dane")).iter().all(|v| matches!(v, Vrsta::DaNe(10))));
+        assert!(vrste(&samo("mozgalice")).iter().all(|v| *v == Vrsta::Pitanje(5)));
+        let bez_kviza = IZ_KVIZA.iter().map(|x| x.0.to_string()).collect();
+        let v = vrste(&bez_kviza);
+        assert!(v.iter().all(|v| matches!(v, Vrsta::Mini(_))));
+        // dok ima neigranih, nijedna se ne ponavlja
+        let razlicitih = v.iter().map(|v| format!("{v:?}")).collect::<BTreeSet<_>>().len();
+        assert_eq!(razlicitih, k.mini.len().min(50));
+        assert_eq!(vrste(&sve.iter().cloned().collect()).len(), 50);
     }
     #[test]
     fn pravila_ne_pominju_vise_zadataka() {

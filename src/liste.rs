@@ -1,5 +1,5 @@
 //! Liste najboljih rezultata: po jedna za svaku mini igru, za kviz i za igru vise igraca.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const MESTA: usize = 10;
 pub const IME_NAJVISE: usize = 14;
@@ -20,6 +20,8 @@ pub struct Liste {
     pub duzina: usize,
     /// neuspela kradja kosta bodove
     pub kazna: bool,
+    /// kljucevi igara koje ova ekipa ne zeli
+    pub bez: BTreeSet<String>,
 }
 impl Liste {
     pub fn lista(&self, kljuc: &str) -> &[Upis] {
@@ -64,6 +66,10 @@ impl Liste {
                 o.kazna = true;
                 continue;
             }
+            if let Some(k) = r.strip_prefix("bez ") {
+                o.bez.insert(k.trim().into());
+                continue;
+            }
             let mut d = r.splitn(4, ' ');
             if let (Some(k), Some(Ok(rezultat)), Some(Ok(dan))) = (d.next(), d.next().map(str::parse), d.next().map(str::parse)) {
                 let l = o.v.entry(k.into()).or_default();
@@ -83,6 +89,7 @@ impl Liste {
         if self.kazna {
             s += "kazna 1\n";
         }
+        self.bez.iter().for_each(|k| s += &format!("bez {k}\n"));
         for (k, l) in &self.v {
             l.iter().for_each(|u| s += &format!("{k} {} {} {}\n", u.rezultat, u.dan, u.ime));
         }
@@ -117,6 +124,7 @@ mod testovi {
         assert_eq!((l.mesto("a", 40, true), l.mesto("a", 31, true), l.mesto("b", 5, false)), (None, Some(2), Some(0)));
         l.poslednje = "Žika".into();
         l.kazna = true;
+        l.bez.insert("sah".into());
         assert_eq!(Liste::citaj(&l.pisi()), l);
         assert_eq!(Liste::citaj("x\na b c\nz 5 6\n").lista("z")[0], Upis { ime: "".into(), rezultat: 5, dan: 6 });
     }

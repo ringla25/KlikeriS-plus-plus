@@ -213,6 +213,8 @@ impl Film {
     }
 }
 
+const AI_GLAS: &str = "glas/zvuk";
+
 /// Isecak originala i mesto na novoj slici.
 struct Isecak {
     ime: String,
@@ -451,7 +453,7 @@ impl Izvori {
     }
     /// Zvuk na 48 kHz, mono.
     pub fn zvuk(&self, ime: &str) -> Option<Vec<i16>> {
-        for d in ["zvuk", "nova/zvuk"] {
+        for d in ["zvuk", "nova/zvuk", AI_GLAS] {
             if let Some(x) = self.skladiste.citaj(&format!("{d}/{ime}.kla")).and_then(|d| audio_kodek::dekodiraj(&d)) {
                 return Some(na_48k(x.0, x.1));
             }
@@ -460,6 +462,10 @@ impl Izvori {
             return ms_video::wav(&d).map(|(hz, u)| na_48k(hz, u));
         }
         Avi::otvori(self.skladiste.citaj(&format!("disk/ANIMA/{ime}.AVI"))?)?.zvuk().map(|(hz, u)| na_48k(hz, u))
+    }
+    /// Snimci iz verzije 1.1.0 koje cita glas napravljen na racunaru.
+    pub fn ai_glas(&self) -> Vec<String> {
+        self.skladiste.sa_nastavkom(AI_GLAS, "kla").into_iter().collect()
     }
     /// Ime i trajanje svakog zvuka i snimka.
     pub fn trajanja(&self) -> HashMap<String, f64> {
@@ -488,7 +494,7 @@ impl Izvori {
                 }
             }
         }
-        for d in ["nova/zvuk", "zvuk"] {
+        for d in [AI_GLAS, "nova/zvuk", "zvuk"] {
             for i in self.skladiste.sa_nastavkom(d, "kla") {
                 if let Some(z) = poc(&format!("{d}/{i}.kla")).filter(|z| z.len() > 12) {
                     o.insert(i, u(&z, 8) / u(&z, 4).max(1.0));

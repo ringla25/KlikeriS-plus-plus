@@ -20,6 +20,8 @@ pub enum Vrsta {
     Redosled,
     Sluh,
     Put,
+    /// opste znanje
+    Znanje,
 }
 use Vrsta::*;
 #[derive(Clone, Debug)]
@@ -89,6 +91,7 @@ impl Vrsta {
             Redosled => (60.0, 10),
             Sluh => (15.0, 10),
             Put => (45.0, 10),
+            Znanje => (30.0, 10),
             Lazovi => (90.0, 10),
         }
     }
@@ -97,7 +100,7 @@ impl Vrsta {
             Niz | Papir | Zagonetke => "TABLA_P",
             Uljez | Lazovi | Redosled => "TABLA_Z",
             Figura | Poslovice | Oseti => "TABLA_U",
-            Boje | Procena | Sluh | Put => "TABLA_L",
+            Boje | Procena | Sluh | Put | Znanje => "TABLA_L",
         }
     }
 }
@@ -403,6 +406,21 @@ fn poslovice(r: &mut Slucaj, koja: usize) -> Pitanje {
     Pitanje { tekst: "Šta znači ova poslovica?".into(), slika: vec![tekst(&format!("„{}“", d[0]), (20.0, 58.0, 485.0, 44.0), 31.0, CRV)], nestaje: 0.0, ponude, tacan, objasnjenje: String::new(), ..Pitanje::default() }
 }
 
+/// Oblast, pitanje, tacan odgovor, dva pogresna i objasnjenje.
+fn znanje(r: &mut Slucaj, koja: usize) -> Pitanje {
+    let l: Vec<&str> = include_str!("podaci/znanje.txt").lines().collect();
+    let d: Vec<&str> = l[koja % l.len()].split('|').collect();
+    let (o, tacan) = izmesaj(r, &d[2..5]);
+    let ponude = o.iter().enumerate().map(|(i, x)| Ponuda { p: (46.0, 112.0 + 51.0 * i as f32, 433.0, 44.0), tekst: x.to_string(), slika: vec![] }).collect();
+    let naslov = match d[0] { "bot" => "Bašta i šuma", "geo" => "Zemlja i svemir", "koje" => "Slavni junaci", "mito" => "Stari mitovi", _ => "Životinje" };
+    let mut slika = vec![];
+    let redovi = slova::redovi(slova::RUKA, d[1], 27.0, 480.0);
+    for (i, r) in redovi.iter().enumerate() {
+        slika.push(tekst(r, (18.0, 62.0 - 15.0 * (redovi.len() - 1) as f32 + 30.0 * i as f32, 489.0, 30.0), 27.0, CRV));
+    }
+    Pitanje { tekst: naslov.into(), slika, ponude, tacan, objasnjenje: d[5].into(), ..Pitanje::default() }
+}
+
 fn procena(r: &mut Slucaj, krug: u32) -> Pitanje {
     let n = 9 + krug as usize * 3 + r.br(8 + 3 * krug as usize);
     let mut v: Vec<(f32, f32)> = vec![];
@@ -656,6 +674,7 @@ impl Krugovi {
             Redosled => redosled(r, koji * 7),
             Sluh => sluh(r, krug),
             Put => put(r, krug),
+            Znanje => znanje(r, koji * 17),
         }
     }
     fn vidi_sliku(&self) -> bool {
@@ -717,6 +736,10 @@ impl Krugovi {
     }
 }
 impl Zadatak for Krugovi {
+    fn komande(&self) -> crate::komande::Komande {
+        use crate::komande::K;
+        vec![(K::Strelice, "biraj odgovor"), (K::Ok, "odgovori")]
+    }
     fn klik(&mut self, x: f32, y: f32) -> Ishod {
         self.nadji(x, y).map_or(Ishod::Nista, |i| self.izaberi(i))
     }
@@ -870,7 +893,7 @@ impl Zadatak for Krugovi {
 #[cfg(test)]
 mod testovi {
     use super::*;
-    pub const SVE: [Vrsta; 13] = [Niz, Uljez, Figura, Papir, Boje, Poslovice, Procena, Lazovi, Oseti, Zagonetke, Redosled, Sluh, Put];
+    pub const SVE: [Vrsta; 14] = [Niz, Uljez, Figura, Papir, Boje, Poslovice, Procena, Lazovi, Oseti, Zagonetke, Redosled, Sluh, Put, Znanje];
     #[test]
     fn pitanja_su_ispravna() {
         for v in SVE {
