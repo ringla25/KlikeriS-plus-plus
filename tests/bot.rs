@@ -264,6 +264,11 @@ fn sva_pitanja_imaju_slike_i_zvuk() {
     let licni = podaci().ima("img");
     let ocekivano = if podaci().remake { (131, 5, 239) } else if licni { (181, 15, 408) } else { (g.kat.bumbam.len().max(150), g.kat.mozaika.max(10), g.pitanja.len().max(330)) };
     assert_eq!((g.kat.bumbam.len(), g.kat.mozaika, g.pitanja.len()), ocekivano);
+    let manila = g.kat.bumbam.iter().find(|t| (t.0, t.1) == (7, 5));
+    assert_eq!(manila.map(|t| t.2), manila.map(|_| !podaci().remake), "Manila jeste glavni grad Filipina");
+    for t in &g.kat.bumbam {
+        ima(klikeri::igra::slika_tvrdnje(*t));
+    }
     for (k, q, _) in &g.kat.bumbam {
         if podaci().sa_originala(&format!("N3_{k:02}_{q:02}_0")) || podaci().sa_originala(&format!("N3_{k:02}_{q:02}_1")) {
             ima_zvuk(&format!("N3_A{k:02}_{q:02}"));

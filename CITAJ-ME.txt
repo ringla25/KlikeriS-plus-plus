@@ -1,4 +1,4 @@
-KlikeriS++ 2.2.0
+KlikeriS++ 2.2.1
 ================
 Nova verzija kviza "Upotrebi klikere" (KlikeriS, Kvark Media i Decja televizija, 2002)
 za danasnje racunare i telefone. Trazi originalni disk ili njegovu .iso sliku.
@@ -58,7 +58,7 @@ Dve verzije, bira se u instaleru
 Igra za Android telefon
   Na kraju instalacije klikni TELEFON, ili kasnije pokreni: klikeri --apk
   Igra radi i polozeno i uspravno, a kuca se na Android tastaturi ili na onoj u igri (Podesavanja, Igra).
-  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.2.0.apk (oko 1 GB).
+  Za nekoliko sekundi u Preuzimanjima nastaje KlikeriS++-2.2.1.apk (oko 1 GB).
   Prebaci ga na telefon (kablom, preko oblaka...), otvori ga tamo i dozvoli
   instaliranje iz tog izvora. Treba Android 7 ili noviji, 64-bitni ARM.
   Taj paket sadrzi originalnu igru sa tvog diska: samo je za tebe, nemoj ga deliti.
@@ -67,6 +67,11 @@ Igra za Android telefon
 
 Rezultati i podesavanja: ~/.local/share/klikeri/ (Windows: %APPDATA%\klikeri\)
 Ostaju i kad se igra ukloni.
+
+Novo u verziji 2.2.1
+  - ispravljena tri pogresna odgovora: Manila jeste glavni grad Filipina, proizvod brojeva
+    od 1 do 100 zavrsava se sa 24 nule, a zatvorena linija od 8 delova sece sebe najvise u 17 tacaka
+    (Originalni remake zadrzava stari odgovor za Manilu)
 
 Novo u verziji 2.2.0
   - ponudjeni odgovori su dugmad: klikni pravi, ili ga izaberi strelicama i potvrdi

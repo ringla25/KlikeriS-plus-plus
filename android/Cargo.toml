@@ -1,7 +1,7 @@
 # Ista igra kao biblioteka za Android; ceo kod je u ../src, ovde je samo nacin pakovanja.
 [package]
 name = "klikeri-android"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 publish = false
 

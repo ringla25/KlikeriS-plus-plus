@@ -32,6 +32,14 @@ pub struct Katalog {
     pub ai_glas: HashMap<String, f64>,
 }
 
+/// Tvrdnja na koju je original davao pogresan odgovor: Manila jeste glavni grad Filipina.
+/// Slika sa diska se i dalje zove po starom odgovoru (N3_07_05_0), a remake ga i racuna kao 2002.
+const ISPRAVLJENA: (u8, u8) = (7, 5);
+/// Ime slike za tvrdnju (kategorija, broj, tacno).
+pub fn slika_tvrdnje((a, b, tacno): (u8, u8, bool)) -> String {
+    format!("N3_{a:02}_{b:02}_{}", (tacno && (a, b) != ISPRAVLJENA) as u8)
+}
+
 impl Katalog {
     pub fn ucitaj(iz: &crate::disk::Izvori) -> Self {
         let mini = (0..crate::igraonica::BROJ).filter(|i| crate::mini::OZNAKA.get(*i).is_none_or(|o| iz.ima_kefalo(*o))).collect();
@@ -61,7 +69,7 @@ impl Katalog {
             }
             let d: Vec<u8> = ime.split('_').skip(1).filter_map(|x| x.parse().ok()).collect();
             if ime.starts_with("N3_") && d.len() == 3 {
-                k.bumbam.push((d[0], d[1], d[2] == 1));
+                k.bumbam.push((d[0], d[1], d[2] == 1 || !iz.remake && (d[0], d[1]) == ISPRAVLJENA));
             }
             k.mozaika += ime.starts_with("N2_POK") as usize;
         }
@@ -3224,8 +3232,7 @@ impl Igra {
                     // posle greske ostaje poslednje postavljeno pitanje
                     k => {
                         let k = if self.bb_tacnih < 10 { k.min(self.bb_tacnih + 1) } else { 10 };
-                        let (a, b, t) = self.bb[k - 1];
-                        format!("N3_{a:02}_{b:02}_{}", t as u8)
+                        slika_tvrdnje(self.bb[k - 1])
                     }
                 };
                 s(ime, 122., 80., 250., 75.);

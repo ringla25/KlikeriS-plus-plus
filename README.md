@@ -35,12 +35,12 @@ Pitanja iz verzije 1.1.0 čita AI glas (može da se isključi); kasnije dodata p
 
 ## Instalacija
 
-**Windows:** pokreni `KlikeriS++-2.2.0-Windows.exe` i pokaži mu disk ili `.iso`. Instaler nije potpisan, pa Windows može da prikaže upozorenje; otisak fajla je u `SHA256.txt`.
+**Windows:** pokreni `KlikeriS++-2.2.1-Windows.exe` i pokaži mu disk ili `.iso`. Instaler nije potpisan, pa Windows može da prikaže upozorenje; otisak fajla je u `SHA256.txt`.
 
 **Linux** (x86-64, glibc 2.34 ili noviji):
 
 ```bash
-sh KlikeriS++-2.2.0-Linux.run
+sh KlikeriS++-2.2.1-Linux.run
 ```
 
 **Android** (7 ili noviji, 64-bitni ARM): gotov APK se ne deli, jer bi sadržao originalnu igru. Praviš ga na svom računaru: na kraju instalacije klikni **TELEFON**, ili kasnije pokreni `klikeri --apk`. Fajl (od oko 370 MB, sa AI slikama oko 1 GB) nastaje u Preuzimanjima; prebaci ga na telefon i instaliraj. Samo je za tebe, nemoj ga deliti.
@@ -51,7 +51,7 @@ Tasteri i opcije su u [CITAJ-ME.txt](CITAJ-ME.txt).
 
 - Linux: instalacija, nadogradnja sa 1.3, pravljenje APK-a i uklanjanje.
 - Windows: tiha instalacija, prozor instalera, pokretanje igre i uklanjanje, ali kroz Proton, ne na pravom Windowsu.
-- Android: 2.0.0 na Androidu 9 za x86 u virtuelnoj mašini. **Verzije 2.1.0 i 2.2.0 nisu isprobane ni na jednom Android uređaju**: ni zvuk, ni sistemska tastatura, ni okretanje ekrana.
+- Android: 2.0.0 na Androidu 9 za x86 u virtuelnoj mašini. **Verzije 2.1.0, 2.2.0 i 2.2.1 nisu isprobane ni na jednom Android uređaju**: ni zvuk, ni sistemska tastatura, ni okretanje ekrana.
 
 ## Prevođenje iz koda
 

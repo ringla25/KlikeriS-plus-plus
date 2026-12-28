@@ -1,5 +1,5 @@
 //! Pitanja iz kviza kao zadaci iza brojeva u igri vise igraca: upis odgovora, da/ne u nizu i slagalica.
-use crate::igra::{Crtez, Katalog, Pismo, Taster};
+use crate::igra::{slika_tvrdnje, Crtez, Katalog, Pismo, Taster};
 use crate::ploca::*;
 use crate::ponuda;
 use crate::pravila::{proveri, Ocena, Pitanje, Slagalica, Slucaj};
@@ -303,8 +303,9 @@ impl Zadatak for DaNe {
         podloga(o, m, "OKRUZ_POCSTA3");
         // posle greske se vidi tvrdnja na kojoj je pogreseno
         let i = if self.radi() { self.odg.len() } else { self.odg.len().max(1) - 1 };
-        let (a, b, tacno) = self.t[i.min(self.t.len() - 1)];
-        m.slika(o, &format!("N3_{a:02}_{b:02}_{}", tacno as u8), (122.0, 80.0, 250.0, 75.0));
+        let t = self.t[i.min(self.t.len() - 1)];
+        let tacno = t.2;
+        m.slika(o, &slika_tvrdnje(t), (122.0, 80.0, 250.0, 75.0));
         let b = |da: bool, z: &'static str| if self.radi() || (self.otkriveno || self.reseno()) && tacno == da { z } else { "SIV" };
         m.dugme(o, DA, "DA", 27.0, b(true, "ZEL"));
         m.dugme(o, NE, "NE", 27.0, b(false, "CRV"));
