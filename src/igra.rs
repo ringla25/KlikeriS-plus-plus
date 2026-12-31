@@ -42,7 +42,11 @@ pub fn slika_tvrdnje((a, b, tacno): (u8, u8, bool)) -> String {
 
 impl Katalog {
     pub fn ucitaj(iz: &crate::disk::Izvori) -> Self {
-        let mini = (0..crate::igraonica::BROJ).filter(|i| crate::mini::OZNAKA.get(*i).is_none_or(|o| iz.ima_kefalo(*o))).collect();
+        // slike sa diskova drugih igara nisu u javnoj verziji, pa igra radi i bez njih
+        let kef = iz.velicina("KP_AP01_1_01").is_some();
+        let mini = (0..crate::igraonica::BROJ).filter(|i| crate::mini::OZNAKA.get(*i).is_none_or(|o| iz.ima_kefalo(*o)) && (kef || crate::igraonica::OPISI[*i].kljuc != "kefalo")).collect();
+        let slika = (12..).take_while(|i| iz.velicina(&format!("PAR_{:02}", i + 1)).is_some()).count();
+        crate::table::SPIL.store(12 + slika, std::sync::atomic::Ordering::Relaxed);
         let mut k = Katalog { remake: iz.remake, mini, grafika: if iz.ima("img_ai") { 2 } else { 1 }, ..Katalog::default() };
         let mut klipovi = vec![];
         for (ime, traje) in iz.trajanja() {

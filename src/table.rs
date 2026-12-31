@@ -27,12 +27,12 @@ pub struct Parovi {
     potezi: u32,
     zvuk: u8,
 }
-/// Koliko raznih slika ima; svaka igra ih izvuce dvanaest.
-const SPIL: usize = 30;
+/// Koliko raznih slika ima; svaka igra ih izvuce dvanaest. Javna verzija ima samo tih dvanaest.
+pub static SPIL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(12);
 impl Parovi {
     pub fn nova(seme: u64, zadatak: bool) -> Self {
         let mut r = Slucaj::new(seme);
-        let mut sl: Vec<usize> = (0..SPIL).collect();
+        let mut sl: Vec<usize> = (0..SPIL.load(std::sync::atomic::Ordering::Relaxed)).collect();
         r.promesaj(&mut sl);
         let n = if zadatak { 6 } else { 12 };
         let mut k: Vec<usize> = (0..2 * n).map(|i| sl[i / 2]).collect();

@@ -525,11 +525,13 @@ mod testovi {
         let iz = Izvori::za_probu();
         let sva = kef_pitanja();
         assert_eq!(sva.len(), 224);
+        // slika nema u javnoj verziji
+        let ima = iz.velicina(&format!("KP_{}", sva[0].ime)).is_some();
         for p in &sva {
             assert!(p.tacno(p.od) && p.tacno(p.do_) && !p.tacno("@"), "{}", p.ime);
             assert!(p.od.chars().all(|c| p.znaci.contains(&c)), "{}: {}", p.ime, p.od);
             assert!(!p.ponude || p.od.chars().count() == 1, "{}", p.ime);
-            assert!(iz.velicina(&format!("KP_{}", p.ime)).is_some(), "nema slike {}", p.ime);
+            assert!(!ima || iz.velicina(&format!("KP_{}", p.ime)).is_some(), "nema slike {}", p.ime);
         }
         assert!((1..=10).all(|n| sva.iter().filter(|p| p.nivo == n).count() > 5));
     }
